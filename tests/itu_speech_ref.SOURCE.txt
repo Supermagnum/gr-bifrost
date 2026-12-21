@@ -1,0 +1,17 @@
+ITU VHF test speech reference
+=============================
+
+File: tests/itu_speech_ref.wav
+Content: mono 16-bit PCM, 48 kHz, about 9.66 s of English speech.
+Clip: LJ Speech Dataset 1.1, LJ001-0001.wav
+Transcript: Printing, in the only sense with which we are at present concerned, differs from most if not from all the arts and crafts represented in the Exhibition
+Speaker: Linda Johnson, LibriVox recording (2016-2017)
+Text: public-domain non-fiction (The Science-History of the Universe, Vol. 5)
+
+Source URL: https://keithito.com/LJ-Speech-Dataset/
+Original clip URL used: https://huggingface.co/datasets/flexthink/ljspeech/resolve/main/wavs/LJ001-0001.wav
+LibriVox public domain notes: https://librivox.org/pages/public-domain
+
+License: public domain. The LJ Speech Dataset page states that the texts, audio, and annotations are in the public domain and that there are no restrictions on use.
+
+This copy was resampled from the original 22050 Hz mono WAV to 48 kHz for the ITU test. tests/clean_pulse_60s.wav remains in the repository and is not the default ITU reference.
