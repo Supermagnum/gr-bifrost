@@ -16,6 +16,8 @@ Channel scenarios modelled:
 
 SNR sweep: -5 dB to +15 dB in 1 dB steps per scenario.
 Frequency offsets: 0 Hz on the base sweep, plus +/-100, +/-500 and +/-1000 Hz.
+Each scenario / SNR / offset row is run with 3 seeds. Reported values are the
+mean and spread (sample standard deviation, plus min and max) across those seeds.
 
 Quality metrics:
   - FER from CRC-16 failures, LDPC decode failures, and type-byte checks on
@@ -48,13 +50,15 @@ import ctypes.util
 import json
 import math
 import os
+import statistics
 import sys
 import time
 import wave
 import zlib
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, asdict
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy import signal as scipy_signal
@@ -92,6 +96,8 @@ OPUS_STORED_BYTES = 39
 OPUS_BYTES_PER_FRAME = 40
 VOICE_FRAME_SIZE = 48
 DEFAULT_FREQ_OFFSETS_HZ = (0, 100, -100, 500, -500, 1000, -1000)
+N_SEEDS = 3
+SEED_STRIDE = 10007
 CHANNEL_SYMBOL_RATE_HZ = 48000.0
 HERE = Path(__file__).resolve().parent
 DEFAULT_REF = HERE / "itu_speech_ref.wav"
@@ -770,6 +776,8 @@ class TestResult:
     scenario: str
     snr_db: float
     freq_offset_hz: float
+    seed_index: int
+    seed: int
     fer: float
     frame_errors: int
     total_frames: int
@@ -786,6 +794,102 @@ class TestResult:
     elapsed_s: float
 
 
+def _base_seed(scenario_name: str, snr_db: float, freq_offset_hz: float) -> int:
+    return (
+        42
+        + int(snr_db)
+        + int(freq_offset_hz)
+        + (zlib.adler32(scenario_name.encode("utf-8")) & 0x7FFFFFFF)
+    ) & 0xFFFFFFFF
+
+
+def _row_seeds(scenario_name: str, snr_db: float, freq_offset_hz: float) -> List[int]:
+    base = _base_seed(scenario_name, snr_db, freq_offset_hz)
+    return [(base + i * SEED_STRIDE) & 0xFFFFFFFF for i in range(N_SEEDS)]
+
+
+def _prepare_reference(ref_path: str, duration_s: float) -> Tuple[np.ndarray, int]:
+    reference, sr = load_wav(ref_path)
+    reference, sr = resample_to_48k(reference, sr)
+    max_samples = int(sr * duration_s)
+    reference = reference[:max_samples]
+    n_keep = (len(reference) // OPUS_FRAME_SAMPLES) * OPUS_FRAME_SAMPLES
+    return reference[:n_keep], sr
+
+
+def _metric_spread(values: List[float]) -> Dict[str, Optional[float]]:
+    finite = [float(v) for v in values if v is not None and np.isfinite(v)]
+    if not finite:
+        return {"mean": None, "std": None, "min": None, "max": None, "n": 0}
+    mean = float(statistics.fmean(finite))
+    std = float(statistics.stdev(finite)) if len(finite) > 1 else 0.0
+    return {
+        "mean": round(mean, 6),
+        "std": round(std, 6),
+        "min": round(min(finite), 6),
+        "max": round(max(finite), 6),
+        "n": len(finite),
+    }
+
+
+def _run_one_point(task: Tuple) -> TestResult:
+    (
+        ref_path,
+        duration_s,
+        callsign,
+        scenario,
+        tag,
+        snr_db,
+        freq_offset_hz,
+        seed_index,
+        seed,
+        enable_ldpc,
+    ) = task
+    reference, sr = _prepare_reference(ref_path, duration_s)
+    t0 = time.monotonic()
+    if HAVE_SLEIPNIR:
+        chain = SleipnirChain(callsign=callsign, enable_ldpc=enable_ldpc)
+    else:
+        chain = SleipnirChainStub()
+    try:
+        rng = np.random.default_rng(seed)
+        decoded, stats = chain.process(
+            reference, sr, float(snr_db), rng,
+            scenario=scenario,
+            freq_offset_hz=float(freq_offset_hz),
+            seed=seed,
+        )
+    finally:
+        if hasattr(chain, "close"):
+            chain.close()
+    aligned = align_decoded(reference, decoded)
+    pesq_val = compute_pesq(reference, aligned, sr)
+    stoi_val = compute_stoi(reference, aligned, sr)
+    audio_snr = compute_snr_actual(reference, aligned)
+    elapsed = time.monotonic() - t0
+    return TestResult(
+        scenario=tag,
+        snr_db=float(snr_db),
+        freq_offset_hz=float(freq_offset_hz),
+        seed_index=int(seed_index),
+        seed=int(seed),
+        fer=stats["frame_error_rate"],
+        frame_errors=stats["frame_errors"],
+        total_frames=stats["total_frames"],
+        ber=stats["ber"],
+        bit_errors=stats["bit_errors"],
+        total_bits=stats["total_bits"],
+        ber_before_ldpc=stats["ber_before_ldpc"],
+        ber_after_ldpc=stats["ber_after_ldpc"],
+        sync_detected=stats["sync_detected"],
+        pesq=pesq_val,
+        stoi=stoi_val,
+        audio_snr_vs_ref_db=audio_snr,
+        channel_es_n0_db=stats["channel_es_n0_db"],
+        elapsed_s=round(elapsed, 3),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Main sweep
 # ---------------------------------------------------------------------------
@@ -800,26 +904,19 @@ def run_sweep(
     callsign: str = "N0CALL",
     verbose: bool = True,
     enable_ldpc: bool = True,
+    jobs: int = 1,
 ) -> List[TestResult]:
 
     os.makedirs(out_dir, exist_ok=True)
-    reference, sr = load_wav(ref_path)
-    reference, sr = resample_to_48k(reference, sr)
-    max_samples = int(sr * duration_s)
-    reference = reference[:max_samples]
-    # Drop a trailing partial Opus frame so encode/decode lengths match.
-    n_keep = (len(reference) // OPUS_FRAME_SAMPLES) * OPUS_FRAME_SAMPLES
-    reference = reference[:n_keep]
+    reference, sr = _prepare_reference(ref_path, duration_s)
 
     if HAVE_SLEIPNIR:
-        chain = SleipnirChain(callsign=callsign, enable_ldpc=enable_ldpc)
         chain_name = (
             "sleipnir Opus + PDU + LDPC + QPSK ITU channel + LLR LDPC decode + parser"
             if enable_ldpc
             else "sleipnir Opus + PDU + uncoded QPSK ITU channel + parser"
         )
     else:
-        chain = SleipnirChainStub()
         chain_name = "stub (gr-sleipnir GR4 not found)"
 
     print("\ngr-sleipnir ITU VHF Channel Test")
@@ -828,78 +925,106 @@ def run_sweep(
     print(f"SNR range: {snr_range.start} to {snr_range.stop-1} dB ({len(snr_range)} steps)")
     print(f"Offsets:   {freq_offsets} Hz")
     print(f"Scenarios: {len(scenarios)}")
+    print(f"Seeds:     {N_SEEDS} per row")
+    print(f"Jobs:      {jobs}")
     print(f"Output:    {out_dir}")
     print("=" * 70)
 
+    tasks: List[Tuple] = []
+    for scenario in scenarios:
+        for freq_offset_hz in freq_offsets:
+            tag = scenario.name if freq_offset_hz == 0 else f"{scenario.name}_cfo_{freq_offset_hz:+d}Hz"
+            for snr_db in snr_range:
+                for seed_index, seed in enumerate(_row_seeds(scenario.name, float(snr_db), float(freq_offset_hz))):
+                    tasks.append((
+                        ref_path,
+                        duration_s,
+                        callsign,
+                        scenario,
+                        tag,
+                        float(snr_db),
+                        float(freq_offset_hz),
+                        seed_index,
+                        seed,
+                        bool(enable_ldpc),
+                    ))
+
+    partial_path = os.path.join(out_dir, "results_partial.jsonl")
+    completed = _load_partial_results(partial_path)
+    pending: List[Tuple] = []
     results: List[TestResult] = []
+    for task in tasks:
+        key = (task[4], float(task[5]), float(task[6]), int(task[7]), int(task[8]))
+        prior = completed.get(key)
+        if prior is not None:
+            results.append(prior)
+        else:
+            pending.append(task)
 
-    try:
-        for scenario in scenarios:
-            for freq_offset_hz in freq_offsets:
-                tag = scenario.name if freq_offset_hz == 0 else f"{scenario.name}_cfo_{freq_offset_hz:+d}Hz"
-                print(f"\n[{tag}] {scenario.description}")
-                print(f"  Model={scenario.model}  fd={scenario.doppler_hz} Hz  "
-                      f"K={scenario.k_factor_db} dB  df={freq_offset_hz} Hz")
-                print(f"  {'SNR':>5}  {'FER':>7}  {'BER':>8}  {'PESQ':>6}  {'STOI':>6}  "
-                      f"{'AudSNR':>7}  {'EsN0':>7}  {'Sync':>5}")
-                print(f"  {'-'*5}  {'-'*7}  {'-'*8}  {'-'*6}  {'-'*6}  {'-'*7}  {'-'*7}  {'-'*5}")
+    done = len(results)
+    total = len(tasks)
+    if results:
+        print(f"Resume:    {done} seed runs already in {partial_path}")
 
-                for snr_db in snr_range:
-                    t0 = time.monotonic()
-                    seed = (
-                        42
-                        + int(snr_db)
-                        + int(freq_offset_hz)
-                        + (zlib.adler32(scenario.name.encode("utf-8")) & 0x7FFFFFFF)
-                    ) & 0xFFFFFFFF
-                    rng = np.random.default_rng(seed)
+    def _record(result: TestResult) -> None:
+        nonlocal done
+        results.append(result)
+        _append_partial_result(partial_path, result)
+        done += 1
+        if verbose:
+            _print_seed_result(result, done, total)
 
-                    decoded, stats = chain.process(
-                        reference, sr, float(snr_db), rng,
-                        scenario=scenario,
-                        freq_offset_hz=float(freq_offset_hz),
-                        seed=seed,
-                    )
-                    aligned = align_decoded(reference, decoded)
-                    pesq_val = compute_pesq(reference, aligned, sr)
-                    stoi_val = compute_stoi(reference, aligned, sr)
-                    audio_snr = compute_snr_actual(reference, aligned)
-                    channel_es_n0 = stats["channel_es_n0_db"]
-                    elapsed = time.monotonic() - t0
+    if pending:
+        if jobs <= 1:
+            for task in pending:
+                _record(_run_one_point(task))
+        else:
+            with ProcessPoolExecutor(max_workers=jobs) as pool:
+                futures = {pool.submit(_run_one_point, task): task for task in pending}
+                for fut in as_completed(futures):
+                    _record(fut.result())
 
-                    result = TestResult(
-                        scenario=tag,
-                        snr_db=float(snr_db),
-                        freq_offset_hz=float(freq_offset_hz),
-                        fer=stats["frame_error_rate"],
-                        frame_errors=stats["frame_errors"],
-                        total_frames=stats["total_frames"],
-                        ber=stats["ber"],
-                        bit_errors=stats["bit_errors"],
-                        total_bits=stats["total_bits"],
-                        ber_before_ldpc=stats["ber_before_ldpc"],
-                        ber_after_ldpc=stats["ber_after_ldpc"],
-                        sync_detected=stats["sync_detected"],
-                        pesq=pesq_val,
-                        stoi=stoi_val,
-                        audio_snr_vs_ref_db=audio_snr,
-                        channel_es_n0_db=channel_es_n0,
-                        elapsed_s=round(elapsed, 3),
-                    )
-                    results.append(result)
-
-                    if verbose:
-                        pesq_str = f"{pesq_val:6.3f}" if pesq_val is not None else "   n/a"
-                        stoi_str = f"{stoi_val:6.3f}" if stoi_val is not None else "   n/a"
-                        sync_str = "YES" if stats["sync_detected"] else "NO "
-                        print(f"  {snr_db:>5}  {stats['frame_error_rate']:>7.4f}  "
-                              f"{stats['ber']:>8.6f}  {pesq_str}  {stoi_str}  "
-                              f"{audio_snr:>7.2f}  {channel_es_n0:>7.2f}  {sync_str:>5}")
-    finally:
-        if hasattr(chain, "close"):
-            chain.close()
-
+    results.sort(key=lambda r: (r.scenario, r.freq_offset_hz, r.snr_db, r.seed_index))
     return results
+
+
+def _result_key(result: TestResult) -> Tuple[str, float, float, int, int]:
+    return (result.scenario, float(result.snr_db), float(result.freq_offset_hz), int(result.seed_index), int(result.seed))
+
+
+def _load_partial_results(path: str) -> Dict[Tuple[str, float, float, int, int], TestResult]:
+    loaded: Dict[Tuple[str, float, float, int, int], TestResult] = {}
+    if not os.path.exists(path):
+        return loaded
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            result = TestResult(**row)
+            loaded[_result_key(result)] = result
+    return loaded
+
+
+def _append_partial_result(path: str, result: TestResult) -> None:
+    with open(path, "a") as f:
+        f.write(json.dumps(asdict(result)) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _print_seed_result(result: TestResult, done: int, total: int) -> None:
+    pesq_str = f"{result.pesq:6.3f}" if result.pesq is not None else "   n/a"
+    stoi_str = f"{result.stoi:6.3f}" if result.stoi is not None else "   n/a"
+    print(
+        f"  [{done:>4}/{total}] {result.scenario:<32} snr={result.snr_db:>5.1f} "
+        f"seed={result.seed_index} fer={result.fer:.4f} ber={result.ber:.6f} "
+        f"ber_before={result.ber_before_ldpc:.6f} ber_after={result.ber_after_ldpc:.6f} "
+        f"pesq={pesq_str} stoi={stoi_str} aud={result.audio_snr_vs_ref_db:>7.2f} "
+        f"esn0={result.channel_es_n0_db:>7.2f}",
+        flush=True,
+    )
 
 
 def write_csv(results: List[TestResult], path: str) -> None:
@@ -917,37 +1042,136 @@ def write_json(results: List[TestResult], path: str) -> None:
     print(f"JSON -> {path}")
 
 
-def write_summary(results: List[TestResult], path: str) -> None:
-    scenarios = dict()
+def aggregate_rows(results: List[TestResult]) -> List[dict]:
+    grouped: Dict[Tuple[str, float, float], List[TestResult]] = {}
     for r in results:
-        scenarios.setdefault(r.scenario, []).append(r)
+        grouped.setdefault((r.scenario, r.snr_db, r.freq_offset_hz), []).append(r)
+
+    rows: List[dict] = []
+    for (scenario, snr_db, freq_offset_hz), group in grouped.items():
+        group = sorted(group, key=lambda x: x.seed_index)
+        row = {
+            "scenario": scenario,
+            "snr_db": snr_db,
+            "freq_offset_hz": freq_offset_hz,
+            "n_seeds": len(group),
+        }
+        for metric in (
+            "fer",
+            "ber",
+            "ber_before_ldpc",
+            "ber_after_ldpc",
+            "pesq",
+            "stoi",
+            "audio_snr_vs_ref_db",
+            "channel_es_n0_db",
+        ):
+            spread = _metric_spread([getattr(g, metric) for g in group])
+            row[f"{metric}_mean"] = spread["mean"]
+            row[f"{metric}_std"] = spread["std"]
+            row[f"{metric}_min"] = spread["min"]
+            row[f"{metric}_max"] = spread["max"]
+        rows.append(row)
+    rows.sort(key=lambda r: (r["scenario"], r["freq_offset_hz"], r["snr_db"]))
+    return rows
+
+
+def write_aggregate_csv(rows: List[dict], path: str) -> None:
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        for row in rows:
+            w.writerow(row)
+    print(f"CSV  -> {path}")
+
+
+def write_summary(results: List[TestResult], path: str) -> None:
+    aggregates = aggregate_rows(results)
+    by_scenario: Dict[str, List[dict]] = {}
+    for row in aggregates:
+        by_scenario.setdefault(row["scenario"], []).append(row)
 
     lines = [
         "# gr-sleipnir ITU VHF Channel Test Summary\n",
         "## Rubber duck antenna, handheld operation\n",
-        "## Channel: ITU-R M.1225 QPSK symbols, Quality: ITU-T P.862 PESQ on Opus PCM\n\n",
-        "| Scenario | Op.SNR (FER<5%) | PESQ at max SNR | STOI at max SNR | Notes |\n",
-        "|----------|-----------------|-----------------|-----------------|-------|\n",
+        "## Channel: ITU-R M.1225 QPSK symbols, Quality: ITU-T P.862 PESQ on Opus PCM\n",
+        f"## Seeds per row: {N_SEEDS}. Values are mean +/- sample std across seeds.\n\n",
+        "| Scenario | Op.SNR (FER mean<5%) | FER mean at max SNR | BER mean at max SNR | "
+        "BER before LDPC mean | BER after LDPC mean | "
+        "PESQ mean at max SNR | STOI mean at max SNR | audio_snr_vs_ref_db mean | "
+        "channel_es_n0_db mean | Notes |\n",
+        "|----------|----------------------|---------------------|---------------------|"
+        "----------------------|---------------------|"
+        "----------------------|----------------------|--------------------------|"
+        "-----------------------|-------|\n",
     ]
 
-    for name, res in scenarios.items():
-        op_snr = ">{} dB".format(max(r.snr_db for r in res))
-        for r in sorted(res, key=lambda x: x.snr_db):
-            if r.fer < 0.05:
-                op_snr = f"{r.snr_db:.0f} dB"
+    for name, res in by_scenario.items():
+        op_snr = ">{} dB".format(max(r["snr_db"] for r in res))
+        for r in sorted(res, key=lambda x: x["snr_db"]):
+            if r["fer_mean"] is not None and r["fer_mean"] < 0.05:
+                op_snr = f"{r['snr_db']:.0f} dB"
                 break
-        # Report quality at the top of the sweep. A peak across SNR is not
-        # meaningful here: this reference is an 880 Hz pulse, and PESQ can
-        # spike when a few frames are lost.
-        top = max(res, key=lambda x: x.snr_db)
-        pesq_str = f"{top.pesq:.3f}" if top.pesq is not None and np.isfinite(top.pesq) else "n/a"
-        stoi_str = f"{top.stoi:.3f}" if top.stoi is not None and np.isfinite(top.stoi) else "n/a"
+        top = max(res, key=lambda x: x["snr_db"])
         note = (
-            f"df={res[0].freq_offset_hz:.0f}Hz fer={top.fer:.3f} "
-            f"ber={top.ber:.6f} audio_snr_vs_ref_db={top.audio_snr_vs_ref_db:.2f} "
-            f"channel_es_n0_db={top.channel_es_n0_db:.2f}"
+            f"df={res[0]['freq_offset_hz']:.0f}Hz "
+            f"fer_std={top['fer_std']} pesq_std={top['pesq_std']}"
         )
-        lines.append(f"| {name} | {op_snr} | {pesq_str} | {stoi_str} | {note} |\n")
+        lines.append(
+            f"| {name} | {op_snr} | {top['fer_mean']} | {top['ber_mean']} | "
+            f"{top['ber_before_ldpc_mean']} | {top['ber_after_ldpc_mean']} | "
+            f"{top['pesq_mean']} | {top['stoi_mean']} | {top['audio_snr_vs_ref_db_mean']} | "
+            f"{top['channel_es_n0_db_mean']} | {note} |\n"
+        )
+
+    lines.append("\n## urban_stationary negative CFO versus positive CFO\n\n")
+    lines.append(
+        "Compared at the same absolute offset and SNR, using the three seed values. "
+        "A difference holds up when the mean FER or PESQ gap keeps the same sign on every seed "
+        "or when the seed ranges do not overlap.\n\n"
+    )
+    lines.append(
+        "| Offset Hz | SNR | FER- mean | FER+ mean | FER- seeds | FER+ seeds | "
+        "PESQ- mean | PESQ+ mean | PESQ- seeds | PESQ+ seeds |\n"
+    )
+    lines.append(
+        "|-----------|-----|-----------|-----------|------------|------------|"
+        "------------|------------|-------------|-------------|\n"
+    )
+
+    seed_map: Dict[Tuple[str, float, float, int], TestResult] = {}
+    for r in results:
+        seed_map[(r.scenario, r.snr_db, r.freq_offset_hz, r.seed_index)] = r
+
+    for offset in (100, 500, 1000):
+        neg_name = f"urban_stationary_cfo_{-offset:+d}Hz"
+        pos_name = f"urban_stationary_cfo_{offset:+d}Hz"
+        snrs = sorted({r.snr_db for r in results if r.scenario in (neg_name, pos_name)})
+        for snr_db in snrs:
+            if snr_db not in (0.0, 5.0, 10.0, 15.0) and snr_db != max(snrs):
+                continue
+            neg_rows = [seed_map.get((neg_name, snr_db, float(-offset), i)) for i in range(N_SEEDS)]
+            pos_rows = [seed_map.get((pos_name, snr_db, float(offset), i)) for i in range(N_SEEDS)]
+            if any(x is None for x in neg_rows + pos_rows):
+                continue
+            fer_neg = [x.fer for x in neg_rows]
+            fer_pos = [x.fer for x in pos_rows]
+            pesq_neg = [x.pesq for x in neg_rows]
+            pesq_pos = [x.pesq for x in pos_rows]
+            pesq_neg_finite = [v for v in pesq_neg if v is not None]
+            pesq_pos_finite = [v for v in pesq_pos if v is not None]
+            pesq_neg_mean = f"{statistics.fmean(pesq_neg_finite):.3f}" if pesq_neg_finite else "n/a"
+            pesq_pos_mean = f"{statistics.fmean(pesq_pos_finite):.3f}" if pesq_pos_finite else "n/a"
+            lines.append(
+                f"| {offset} | {snr_db:.0f} | {statistics.fmean(fer_neg):.4f} | "
+                f"{statistics.fmean(fer_pos):.4f} | "
+                f"{','.join(f'{v:.4f}' for v in fer_neg)} | "
+                f"{','.join(f'{v:.4f}' for v in fer_pos)} | "
+                f"{pesq_neg_mean} | "
+                f"{pesq_pos_mean} | "
+                f"{','.join('n/a' if v is None else f'{v:.3f}' for v in pesq_neg)} | "
+                f"{','.join('n/a' if v is None else f'{v:.3f}' for v in pesq_pos)} |\n"
+            )
 
     with open(path, "w") as f:
         f.writelines(lines)
@@ -973,6 +1197,8 @@ def main():
                         help="Enable LDPC encode and soft decode (default)")
     parser.add_argument("--no-ldpc", dest="enable_ldpc", action="store_false",
                         help="Run the uncoded chain")
+    parser.add_argument("--jobs", type=int, default=max(1, os.cpu_count() or 1),
+                        help="Worker processes for the sweep")
     args = parser.parse_args()
 
     if not Path(args.ref).exists():
@@ -1001,14 +1227,20 @@ def main():
         callsign=args.callsign,
         verbose=not args.quiet,
         enable_ldpc=bool(args.enable_ldpc),
+        jobs=max(1, int(args.jobs)),
     )
     elapsed = time.monotonic() - t_total
 
     print(f"\n{'='*70}")
-    print(f"Total test time: {elapsed:.1f}s  ({len(results)} data points)")
+    print(f"Total test time: {elapsed:.1f}s  ({len(results)} seed runs)")
 
     write_csv(results, os.path.join(args.out, "results.csv"))
     write_json(results, os.path.join(args.out, "results.json"))
+    aggregates = aggregate_rows(results)
+    write_aggregate_csv(aggregates, os.path.join(args.out, "results_mean.csv"))
+    with open(os.path.join(args.out, "results_mean.json"), "w") as f:
+        json.dump(aggregates, f, indent=2)
+    print(f"JSON -> {os.path.join(args.out, 'results_mean.json')}")
     write_summary(results, os.path.join(args.out, "SUMMARY.md"))
 
     print("\nDone.")
