@@ -10,6 +10,7 @@
 
 #include <gnuradio-4.0/sleipnir/SleipnirRxHier.hpp>
 #include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
+#include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
 #include <algorithm>
@@ -296,6 +297,92 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
                                           * static_cast<std::size_t>(kFss))
             << "RX must emit one 40 ms PCM frame per voice frame";
         expect(rms(rx._audio_buf) > 0.01) << "decoded audio must not be silence";
+        tx.stop();
+        rx.stop();
+    };
+
+    "correlates_misaligned_sync_and_decodes"_test = [] {
+        constexpr int kFss = sleipnir_detail::kOpusFrameSamples;
+        SleipnirTxHier tx{gr::property_map{
+            {"name", std::string("tx_mis")},
+            {"callsign", std::string("N0CALL")},
+            {"frames_per_superframe", 1},
+            {"frame_size_samples", kFss},
+            {"enable_signing", false}}};
+        tx.init(std::make_shared<gr::Sequence>());
+        tx.start();
+
+        SleipnirRxHier rx{gr::property_map{
+            {"name", std::string("rx_mis")},
+            {"local_callsign", std::string("N0CALL")},
+            {"require_signatures", false}}};
+        rx.init(std::make_shared<gr::Sequence>());
+        rx.start();
+
+        gr::MsgPortIn tx_sink, status_sink;
+        expect(tx.control_out.connect(tx_sink).has_value());
+        expect(rx.status_out.connect(status_sink).has_value());
+
+        auto audio = tone(static_cast<std::size_t>(kFss));
+        std::ignore = tx.processBulk(std::span<const float>(audio.data(), audio.size()));
+        const auto* pdu = drainFirstPdu(tx_sink);
+        expect(pdu != nullptr);
+        if (pdu) {
+            std::vector<std::uint8_t> mis(5UZ, 0x11U);
+            mis.insert(mis.end(), pdu->data(), pdu->data() + pdu->size());
+            rx.handleLdpcDecodedPdu(makeDecodedPdu(std::move(mis)));
+        }
+
+        float fer = 0.0F; bool sync = false; gr::Size_t errs{}, total{};
+        expect(readStatusFromSink(status_sink, fer, sync, errs, total));
+        expect(sync) << "RX must detect sync after correlating a misaligned PDU";
+        expect(rms(rx._audio_buf) > 0.01) << "realigned frames must decode to audio";
+        tx.stop();
+        rx.stop();
+    };
+
+    "plc_used_instead_of_silence_on_lost_frame"_test = [] {
+        constexpr int kFss = sleipnir_detail::kOpusFrameSamples;
+        SleipnirTxHier tx{gr::property_map{
+            {"name", std::string("tx_plc")},
+            {"callsign", std::string("N0CALL")},
+            {"frames_per_superframe", 2},
+            {"frame_size_samples", kFss},
+            {"enable_signing", true}}}; // no sync prepended; voice frames only
+        tx.init(std::make_shared<gr::Sequence>());
+        tx.start();
+
+        SleipnirRxHier rx{gr::property_map{
+            {"name", std::string("rx_plc")},
+            {"local_callsign", std::string("N0CALL")},
+            {"require_signatures", false}}};
+        rx.init(std::make_shared<gr::Sequence>());
+        rx.start();
+
+        gr::MsgPortIn tx_sink, status_sink;
+        expect(tx.control_out.connect(tx_sink).has_value());
+        expect(rx.status_out.connect(status_sink).has_value());
+
+        auto audio = tone(static_cast<std::size_t>(2 * kFss));
+        std::ignore = tx.processBulk(std::span<const float>(audio.data(), audio.size()));
+        const auto* pdu = drainFirstPdu(tx_sink);
+        expect(pdu != nullptr);
+        if (!pdu) {
+            return;
+        }
+        std::vector<std::uint8_t> bytes(pdu->data(), pdu->data() + pdu->size());
+        // Decode the first superframe so the Opus decoder has state for PLC.
+        rx.handleLdpcDecodedPdu(makeDecodedPdu(bytes));
+        expect(rms(rx._audio_buf) > 0.01);
+        rx._audio_buf.clear();
+        rx._audio_read = 0UZ;
+
+        // Corrupt the first voice frame type so RX treats it as lost.
+        bytes[0] = 0x42U;
+        rx.handleLdpcDecodedPdu(makeDecodedPdu(std::move(bytes)));
+        expect(rx.availableAudio() >= static_cast<std::size_t>(kFss));
+        expect(rms(rx._audio_buf) > 1.0e-4)
+            << "lost frames must use Opus PLC rather than digital silence";
         tx.stop();
         rx.stop();
     };

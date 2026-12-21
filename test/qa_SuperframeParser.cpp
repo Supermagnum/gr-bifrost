@@ -10,6 +10,7 @@
 
 #include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
+#include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
 #include <cstddef>
@@ -316,6 +317,80 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
             expect(opus_out->size() == 24UZ * sleipnir_detail::OPUS_STORED_BYTES)
                 << "expected 24 * 39 = 936 recovered Opus bytes";
         }
+    };
+
+    "misaligned_pdu_correlates_sync_word_and_realigns"_test = [] {
+        SuperframeParser parser{gr::property_map{
+            {"name", std::string("parser_corr")},
+            {"local_callsign", std::string("N0CALL")},
+            {"require_signatures", false},
+            {"enable_sync_detection", true}}};
+        parser.init(std::make_shared<gr::Sequence>());
+
+        gr::MsgPortIn opus_sink, status_sink, text_sink;
+        expect(parser.opus_frames_out.connect(opus_sink).has_value());
+        expect(parser.status_out.connect(status_sink).has_value());
+        expect(parser.text_frame_out.connect(text_sink).has_value());
+
+        auto aligned = buildSyncSuperframePayload();
+        std::vector<std::uint8_t> misaligned(7UZ, 0x5AU); // leading garbage
+        misaligned.insert(misaligned.end(), aligned.begin(), aligned.end());
+
+        const auto hit = sleipnir_detail::correlateSyncWord(std::span<const std::uint8_t>(misaligned));
+        expect(hit.has_value() && *hit == 7UZ) << "correlator must find the sync word after 7 garbage bytes";
+
+        parser.handleLdpcDecodedPdu(makePdu(std::move(misaligned)));
+
+        float      fer   = 0.0F;
+        bool       sync  = false;
+        gr::Size_t errs  = gr::Size_t{0U};
+        gr::Size_t total = gr::Size_t{0U};
+        expect(readStatusFromSink(status_sink, fer, sync, errs, total));
+        expect(sync) << "sync_detected must be true after correlating a misaligned PDU";
+
+        const auto* opus_out = firstPduFromSink(opus_sink);
+        expect(opus_out != nullptr) << "parser must recover Opus bytes after realignment";
+        if (opus_out) {
+            expect(opus_out->size() == 24UZ * sleipnir_detail::OPUS_STORED_BYTES)
+                << "expected 24 recovered voice frames after realignment";
+        }
+    };
+
+    "resync_after_lost_frames"_test = [] {
+        SuperframeParser parser{gr::property_map{
+            {"name", std::string("parser_resync")},
+            {"local_callsign", std::string("N0CALL")},
+            {"require_signatures", false},
+            {"enable_sync_detection", true}}};
+        parser.init(std::make_shared<gr::Sequence>());
+
+        gr::MsgPortIn opus_sink, status_sink, text_sink;
+        expect(parser.opus_frames_out.connect(opus_sink).has_value());
+        expect(parser.status_out.connect(status_sink).has_value());
+        expect(parser.text_frame_out.connect(text_sink).has_value());
+
+        auto first = buildSyncSuperframePayload();
+        parser.handleLdpcDecodedPdu(makePdu(first));
+        float fer = 0.0F; bool sync = false; gr::Size_t errs{}, total{};
+        expect(readStatusFromSink(status_sink, fer, sync, errs, total));
+        if (opus_sink.streamReader().available() > 0UZ) {
+            (void)opus_sink.streamReader().template get<gr::SpanReleasePolicy::ProcessAll>(1UZ);
+        }
+
+        // Three invalid frames drop lock, then a new sync superframe restores it.
+        std::vector<std::uint8_t> lost(3UZ * sleipnir_detail::VOICE_FRAME_SIZE, 0x42U);
+        parser.handleLdpcDecodedPdu(makePdu(lost));
+        expect(readStatusFromSink(status_sink, fer, sync, errs, total));
+        if (opus_sink.streamReader().available() > 0UZ) {
+            (void)opus_sink.streamReader().template get<gr::SpanReleasePolicy::ProcessAll>(1UZ);
+        }
+
+        auto second = buildSyncSuperframePayload();
+        parser.handleLdpcDecodedPdu(makePdu(std::move(second)));
+        expect(readStatusFromSink(status_sink, fer, sync, errs, total));
+        expect(sync) << "parser must reacquire sync after frame loss";
+        const auto* opus_out = firstPduFromSink(opus_sink);
+        expect(opus_out != nullptr) << "voice frames must be recovered after resync";
     };
 };
 

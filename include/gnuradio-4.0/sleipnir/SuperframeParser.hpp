@@ -8,6 +8,7 @@
 #include <gnuradio-4.0/Port.hpp>
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/annotated.hpp>
+#include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 #include <gnuradio-4.0/sleipnir/detail/TextFrameFormat.hpp>
 
@@ -59,7 +60,10 @@ struct SuperframeParser : gr::Block<SuperframeParser> {
                         local_callsign, require_signatures, enable_sync_detection, mac_key,
                         frame_error_count, total_frames_received);
 
-    bool _sync_detected{false};
+    bool                      _sync_detected{false};
+    bool                      _locked{false};
+    int                       _consecutive_losses{0};
+    std::vector<std::uint8_t> _rx_buf{};
 
     void publishOpusFrames(std::vector<std::uint8_t> payload) noexcept
     {
@@ -127,48 +131,94 @@ struct SuperframeParser : gr::Block<SuperframeParser> {
 
         const std::size_t frame_sz = detail::VOICE_FRAME_SIZE; // 49
 
-        if (voice_part.empty()) {
+        if (voice_part.empty() && _rx_buf.empty()) {
             return;
         }
 
-        if (voice_part.size() % frame_sz != 0UZ) {
-            return;
-        }
+        _rx_buf.insert(_rx_buf.end(), voice_part.begin(), voice_part.end());
 
-        const std::size_t total_in_frames = voice_part.size() / frame_sz;
-
-        // Walk frames, detect sync, collect Opus bytes
         std::vector<std::uint8_t> opus_out;
-        opus_out.reserve(total_in_frames * detail::OPUS_STORED_BYTES);
+        opus_out.reserve((_rx_buf.size() / frame_sz + 1UZ) * detail::OPUS_STORED_BYTES);
 
         std::size_t errors_this_call = 0UZ;
         bool        sync_this_call   = false;
+        std::size_t cursor           = 0UZ;
 
-        for (std::size_t fi = 0UZ; fi < total_in_frames; ++fi) {
-            std::span<const std::uint8_t> frame = voice_part.subspan(fi * frame_sz, frame_sz);
+        auto realign = [&]() {
+            if (!enable_sync_detection) {
+                _locked = true;
+                return;
+            }
+            const auto window = std::span<const std::uint8_t>(_rx_buf).subspan(cursor);
+            const auto hit    = detail::correlateSyncWord(window);
+            if (hit.has_value()) {
+                cursor += *hit;
+                _locked             = true;
+                _consecutive_losses = 0;
+                return;
+            }
+            // Already-aligned voice PDUs without a sync frame still acquire.
+            if (window.size() >= frame_sz && window[0] == detail::FRAME_TYPE_VOICE
+                && (window.size() % frame_sz) == 0UZ) {
+                _locked             = true;
+                _consecutive_losses = 0;
+            }
+        };
 
-            // Detect sync frame
-            if (enable_sync_detection && detail::isSyncFrame(frame)) {
-                sync_this_call   = true;
-                _sync_detected   = true;
+        if (!_locked) {
+            realign();
+        }
+
+        while (cursor + frame_sz <= _rx_buf.size()) {
+            std::span<const std::uint8_t> frame(_rx_buf.data() + cursor, frame_sz);
+
+            if (enable_sync_detection && (detail::isSyncFrame(frame) || detail::syncWordMatch(frame))) {
+                sync_this_call      = true;
+                _sync_detected      = true;
+                _locked             = true;
+                _consecutive_losses = 0;
                 ++total_frames_received;
-                // Sync frames do not contribute to Opus output but are not errors.
+                cursor += frame_sz;
+                continue;
+            }
+
+            if (!_locked && enable_sync_detection) {
+                ++cursor;
+                realign();
                 continue;
             }
 
             ++total_frames_received;
 
-            // Basic validity check: first byte must be FRAME_TYPE_VOICE
             if (frame[0] != detail::FRAME_TYPE_VOICE) {
                 ++frame_error_count;
                 ++errors_this_call;
+                ++_consecutive_losses;
+                cursor += frame_sz;
+                if (_consecutive_losses >= detail::kResyncAfterLosses) {
+                    _locked = false;
+                    realign();
+                }
                 continue;
             }
 
-            // Extract stored Opus bytes (bytes 1-39)
+            _consecutive_losses = 0;
+            _locked             = true;
             for (std::size_t b = 1UZ; b <= detail::OPUS_STORED_BYTES; ++b) {
                 opus_out.push_back(frame[b]);
             }
+            cursor += frame_sz;
+        }
+
+        if (cursor > 0UZ) {
+            _rx_buf.erase(_rx_buf.begin(), _rx_buf.begin() + static_cast<std::ptrdiff_t>(cursor));
+        }
+        if (!_locked && _rx_buf.size() > detail::kSyncWordBytes - 1UZ) {
+            _rx_buf.erase(_rx_buf.begin(),
+                          _rx_buf.end() - static_cast<std::ptrdiff_t>(detail::kSyncWordBytes - 1UZ));
+        } else if (_locked && _rx_buf.size() > 8UZ * frame_sz) {
+            _rx_buf.erase(_rx_buf.begin(),
+                          _rx_buf.begin() + static_cast<std::ptrdiff_t>(_rx_buf.size() - 8UZ * frame_sz));
         }
 
         const float fer = (static_cast<gr::Size_t>(total_frames_received) > gr::Size_t{0U})

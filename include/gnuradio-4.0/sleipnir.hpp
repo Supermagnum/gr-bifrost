@@ -6,6 +6,7 @@
 
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
+#include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
 #include <gnuradio-4.0/sleipnir/TextMessageAssembler.hpp>

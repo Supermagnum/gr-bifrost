@@ -8,6 +8,7 @@
 #include <gnuradio-4.0/Port.hpp>
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/annotated.hpp>
+#include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
@@ -48,13 +49,16 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
     GR_MAKE_REFLECTABLE(SleipnirRxHier, out, ldpc_decoded_in, status_out,
                         local_callsign, require_signatures, mac_key);
 
-    std::vector<float>       _audio_buf{};
-    std::size_t              _audio_read{0UZ};
-    gr::Size_t               _frame_error_count{0U};
-    gr::Size_t               _total_frames_received{0U};
-    bool                     _sync_detected{false};
-    bool                     _has_audio{false};
-    detail::OpusVoiceDecoder _decoder{};
+    std::vector<float>         _audio_buf{};
+    std::size_t                _audio_read{0UZ};
+    gr::Size_t                 _frame_error_count{0U};
+    gr::Size_t                 _total_frames_received{0U};
+    bool                       _sync_detected{false};
+    bool                       _has_audio{false};
+    bool                       _locked{false};
+    int                        _consecutive_losses{0};
+    std::vector<std::uint8_t>  _rx_buf{};
+    detail::OpusVoiceDecoder   _decoder{};
 
     void start() noexcept { _decoder.reset(); }
 
@@ -82,13 +86,19 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
             _has_audio = true;
             _audio_buf.insert(_audio_buf.end(), pcm.begin(), pcm.end());
         } else {
-            _audio_buf.insert(_audio_buf.end(), static_cast<std::size_t>(detail::kOpusFrameSamples), 0.0F);
+            appendPlcFrame();
         }
     }
 
-    void appendSilenceFrame() noexcept
+    void appendPlcFrame() noexcept
     {
-        _audio_buf.insert(_audio_buf.end(), static_cast<std::size_t>(detail::kOpusFrameSamples), 0.0F);
+        std::array<float, static_cast<std::size_t>(detail::kOpusFrameSamples)> pcm{};
+        if (_decoder.conceal(std::span<float>(pcm))) {
+            _has_audio = true;
+            _audio_buf.insert(_audio_buf.end(), pcm.begin(), pcm.end());
+        } else {
+            _audio_buf.insert(_audio_buf.end(), static_cast<std::size_t>(detail::kOpusFrameSamples), 0.0F);
+        }
     }
 
     // Called directly in tests and by the scheduler when messages arrive.
@@ -110,21 +120,52 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
 
         std::span<const std::uint8_t> raw(tensor->data(), tensor->size());
         const std::size_t frame_sz = detail::VOICE_FRAME_SIZE;
-        if (raw.empty()) {
+        if (raw.empty() && _rx_buf.empty()) {
             return;
         }
 
-        const std::size_t total_in = raw.size() / frame_sz;
-        std::size_t       errors   = 0UZ;
-        bool              sync     = false;
+        _rx_buf.insert(_rx_buf.end(), raw.begin(), raw.end());
 
-        for (std::size_t fi = 0UZ; fi < total_in; ++fi) {
-            std::span<const std::uint8_t> frame = raw.subspan(fi * frame_sz, frame_sz);
+        std::size_t errors = 0UZ;
+        bool        sync   = false;
+        std::size_t cursor = 0UZ;
 
-            if (detail::isSyncFrame(frame)) {
-                sync            = true;
-                _sync_detected  = true;
+        auto realign = [&]() {
+            const auto window = std::span<const std::uint8_t>(_rx_buf).subspan(cursor);
+            const auto hit    = detail::correlateSyncWord(window);
+            if (hit.has_value()) {
+                cursor += *hit;
+                _locked             = true;
+                _consecutive_losses = 0;
+                return;
+            }
+            if (window.size() >= frame_sz && window[0] == detail::FRAME_TYPE_VOICE
+                && (window.size() % frame_sz) == 0UZ) {
+                _locked             = true;
+                _consecutive_losses = 0;
+            }
+        };
+
+        if (!_locked) {
+            realign();
+        }
+
+        while (cursor + frame_sz <= _rx_buf.size()) {
+            std::span<const std::uint8_t> frame(_rx_buf.data() + cursor, frame_sz);
+
+            if (detail::isSyncFrame(frame) || detail::syncWordMatch(frame)) {
+                sync                = true;
+                _sync_detected      = true;
+                _locked             = true;
+                _consecutive_losses = 0;
                 ++_total_frames_received;
+                cursor += frame_sz;
+                continue;
+            }
+
+            if (!_locked) {
+                ++cursor;
+                realign();
                 continue;
             }
 
@@ -133,11 +174,27 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
             if (frame[0] != detail::FRAME_TYPE_VOICE) {
                 ++_frame_error_count;
                 ++errors;
-                appendSilenceFrame();
+                ++_consecutive_losses;
+                appendPlcFrame();
+                cursor += frame_sz;
+                if (_consecutive_losses >= detail::kResyncAfterLosses) {
+                    _locked = false;
+                    realign();
+                }
                 continue;
             }
 
+            _consecutive_losses = 0;
             appendDecodedFrame(frame.subspan(1UZ, detail::OPUS_STORED_BYTES));
+            cursor += frame_sz;
+        }
+
+        if (cursor > 0UZ) {
+            _rx_buf.erase(_rx_buf.begin(), _rx_buf.begin() + static_cast<std::ptrdiff_t>(cursor));
+        }
+        if (!_locked && _rx_buf.size() > detail::kSyncWordBytes - 1UZ) {
+            _rx_buf.erase(_rx_buf.begin(),
+                          _rx_buf.end() - static_cast<std::ptrdiff_t>(detail::kSyncWordBytes - 1UZ));
         }
 
         const float fer = (_total_frames_received > gr::Size_t{0U})
