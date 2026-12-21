@@ -160,19 +160,25 @@ public:
             return conceal(pcm_out);
         }
 
+        const unsigned char* data = nullptr;
+        opus_int32           len  = 0;
         std::array<unsigned char, OPUS_STORED_BYTES> buf{};
-        const std::size_t copy_n = std::min(packet.size(), OPUS_STORED_BYTES);
-        std::copy(packet.begin(), packet.begin() + static_cast<std::ptrdiff_t>(copy_n), buf.begin());
+        if (packet.size() == OPUS_STORED_BYTES) {
+            data = reinterpret_cast<const unsigned char*>(packet.data());
+            len  = static_cast<opus_int32>(OPUS_STORED_BYTES);
+        } else {
+            const std::size_t copy_n = std::min(packet.size(), OPUS_STORED_BYTES);
+            std::copy(packet.begin(), packet.begin() + static_cast<std::ptrdiff_t>(copy_n), buf.begin());
+            data = buf.data();
+            len  = static_cast<opus_int32>(copy_n);
+        }
 
-        std::array<float, static_cast<std::size_t>(kOpusFrameSamples)> decoded{};
-        const int n = ::opus_decode_float(_dec, buf.data(), static_cast<opus_int32>(copy_n), decoded.data(),
-                                          kOpusFrameSamples, 0);
+        // Decode straight into the caller buffer; libopus float output is then clamped in place.
+        const int n = ::opus_decode_float(_dec, data, len, pcm_out.data(), kOpusFrameSamples, 0);
         if (n != kOpusFrameSamples) {
             return conceal(pcm_out);
         }
-        for (int i = 0; i < kOpusFrameSamples; ++i) {
-            pcm_out[static_cast<std::size_t>(i)] = std::max(-1.0F, std::min(1.0F, decoded[static_cast<std::size_t>(i)]));
-        }
+        clampFrame(pcm_out);
         return true;
     }
 
@@ -182,15 +188,12 @@ public:
         if (!ensureCreated() || pcm_out.size() < static_cast<std::size_t>(kOpusFrameSamples)) {
             return false;
         }
-        std::array<float, static_cast<std::size_t>(kOpusFrameSamples)> decoded{};
-        const int n = ::opus_decode_float(_dec, nullptr, 0, decoded.data(), kOpusFrameSamples, 0);
+        const int n = ::opus_decode_float(_dec, nullptr, 0, pcm_out.data(), kOpusFrameSamples, 0);
         if (n != kOpusFrameSamples) {
             std::fill(pcm_out.begin(), pcm_out.begin() + kOpusFrameSamples, 0.0F);
             return false;
         }
-        for (int i = 0; i < kOpusFrameSamples; ++i) {
-            pcm_out[static_cast<std::size_t>(i)] = std::max(-1.0F, std::min(1.0F, decoded[static_cast<std::size_t>(i)]));
-        }
+        clampFrame(pcm_out);
         return true;
     }
 
@@ -201,6 +204,14 @@ public:
     }
 
 private:
+    static void clampFrame(std::span<float> pcm) noexcept
+    {
+        for (int i = 0; i < kOpusFrameSamples; ++i) {
+            float& s = pcm[static_cast<std::size_t>(i)];
+            s        = std::max(-1.0F, std::min(1.0F, s));
+        }
+    }
+
     ::OpusDecoder* _dec{nullptr};
 
     bool ensureCreated() noexcept

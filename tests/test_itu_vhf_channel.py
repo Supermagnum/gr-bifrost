@@ -3,9 +3,8 @@
 ITU VHF Channel Model Test Suite for gr-sleipnir
 =================================================
 
-Tests gr-sleipnir's SuperframeAssembler -> SuperframeParser chain through
-ITU-R M.1225 compliant VHF/UHF channel models appropriate for handheld
-rubber-duck antenna operation.
+Tests the SuperframeAssembler -> SuperframeParser chain through ITU-R M.1225
+VHF/UHF channel models appropriate for handheld rubber-duck antenna operation.
 
 Channel scenarios modelled:
   1. Handheld urban stationary   -- Rayleigh, fd=1 Hz,  delay=2.5 us
@@ -16,35 +15,23 @@ Channel scenarios modelled:
   6. Handheld to repeater        -- Rician,   fd=2 Hz,  delay=0.3 us, K=6 dB
 
 SNR sweep: -5 dB to +15 dB in 1 dB steps per scenario.
+Frequency offsets: 0 Hz on the base sweep, plus +/-100, +/-500 and +/-1000 Hz.
 
 Quality metrics:
-  - FER  (Frame Error Rate) derived from `python/sleipnir/` PDU processing:
-       float audio is packed into 24 * 40 B nominal \"Opus\" placeholders ->
-       Python SuperframeAssembler (same layout as the C++ block) ->
-       surrogate AWGN-equivalent IID bit flips driven by the swept Eb/N0 (dB) knob ->
-       Python SuperframeParser (same validity rules as the C++ block). Cumulative
-       parser counters yield FER vs SNR curves per ITU scenario seed.
-  - PESQ (ITU-T P.862), narrowband, and STOI (pystoi) are computed by comparing the
-       clean reference waveform to the *analog channel output* (`apply_itu_vhf_channel`).
-       That path deliberately does **not** run a full Opus encode/decode round-trip.
-
-Important distinction — read results accordingly:
-  FER answers: \"Given this SNR knob, how often does the **binary PDU** violate
- voice framing after the real assembler/binary surrogate/parser rules?\"
-  PESQ/STOI answer: \"How degraded does the **analog waveform** sound after the ITU-like
-  multipath+Doppler model?\" They characterise **channel model / waveform** behaviour,
-  not Opus reconstructed audio. To score codec-plus-channel quality, integrate a real Opus encoder/decoder around the PDU chain and compute speech metrics on the decoded PCM instead.
-
-Reference: ITU-R M.1225, ITU-R P.1407, ITU-R P.1812
-Antenna:   Rubber duck on handheld, gain ~ -4 dBd, height ~1.2 m
+  - FER from the Python SuperframeParser after a QPSK symbol channel.
+  - PESQ (ITU-T P.862) and STOI on Opus-decoded PCM versus the clean reference.
 
 Usage:
-    python3 test_itu_vhf_channel.py [--ref clean_pulse_60s.wav] [--out results/]
+    python3 test_itu_vhf_channel.py [--ref tests/clean_pulse_60s.wav] [--out results/]
     python3 test_itu_vhf_channel.py --scenario 1 --snr_min 0 --snr_max 10
 """
 
+from __future__ import annotations
+
 import argparse
 import csv
+import ctypes
+import ctypes.util
 import json
 import math
 import os
@@ -52,7 +39,7 @@ import sys
 import time
 import wave
 import zlib
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -73,9 +60,6 @@ except ImportError:
     HAVE_STOI = False
     print("[WARN] pystoi not installed -- STOI scores will be skipped. pip install pystoi")
 
-# ---------------------------------------------------------------------------
-# gr-sleipnir imports (GNU Radio-free Python analogue under repo python/)
-# ---------------------------------------------------------------------------
 SLEIPNIR_PYTHON = Path(__file__).resolve().parents[1] / "python"
 if SLEIPNIR_PYTHON.is_dir():
     sys.path.insert(0, str(SLEIPNIR_PYTHON))
@@ -90,49 +74,125 @@ except ImportError:
     print(f"       Expected: {SLEIPNIR_PYTHON}")
 
 VOICE_FRAMES_PER_SF = 24
+OPUS_FRAME_SAMPLES = 1920
+OPUS_STORED_BYTES = 39
+OPUS_BYTES_PER_FRAME = 40
+VOICE_FRAME_SIZE = 49
+DEFAULT_FREQ_OFFSETS_HZ = (0, 100, -100, 500, -500, 1000, -1000)
+CHANNEL_SYMBOL_RATE_HZ = 48000.0
+HERE = Path(__file__).resolve().parent
+DEFAULT_REF = HERE / "clean_pulse_60s.wav"
 
 
-def bpsk_awgn_bit_error_probability(ebno_db: float) -> float:
-    """Coherent BPSK AWGN bit error probability; Eb/N0 in dB."""
-    eb_lin = max(10.0 ** (float(ebno_db) / 10.0), 1e-30)
-    pb = 0.5 * math.erfc(math.sqrt(eb_lin))
-    return float(min(max(pb, 1e-12), 0.499999))
+# ---------------------------------------------------------------------------
+# libopus (same library used by gr-opus)
+# ---------------------------------------------------------------------------
 
+class LibOpus:
+    OPUS_APPLICATION_VOIP = 2048
+    OPUS_SET_BITRATE_REQUEST = 4002
+    OPUS_SET_VBR_REQUEST = 4006
+    OPUS_SET_VBR_CONSTRAINT_REQUEST = 4020
 
-def corrupt_pdu_iid_bits(pdu: bytes, ebno_db: float, rng: np.random.Generator) -> bytes:
-    """Surrogate AWGN-equivalent IID bit flips on an assembled superframe PDU."""
-    if not pdu:
-        return pdu
-    pb = bpsk_awgn_bit_error_probability(ebno_db)
-    out = bytearray(pdu)
-    for i in range(len(out)):
-        v = out[i]
-        bit_mask = 1
-        for _ in range(8):
-            if rng.random() < pb:
-                v ^= bit_mask
-            bit_mask <<= 1
-        out[i] = v & 0xFF
-    return bytes(out)
+    def __init__(self, sample_rate: int = 48000, bitrate: int = 7800) -> None:
+        libname = ctypes.util.find_library("opus") or "libopus.so.0"
+        self.lib = ctypes.cdll.LoadLibrary(libname)
+        self.sample_rate = sample_rate
+        self.bitrate = bitrate
+        self._bind()
+        err = ctypes.c_int()
+        self.enc = self.lib.opus_encoder_create(sample_rate, 1, self.OPUS_APPLICATION_VOIP, ctypes.byref(err))
+        if err.value != 0 or not self.enc:
+            raise RuntimeError(f"opus_encoder_create failed: {err.value}")
+        self.dec = self.lib.opus_decoder_create(sample_rate, 1, ctypes.byref(err))
+        if err.value != 0 or not self.dec:
+            raise RuntimeError(f"opus_decoder_create failed: {err.value}")
+        self._configure_encoder()
+
+    def _configure_encoder(self) -> None:
+        self.lib.opus_encoder_ctl(self.enc, self.OPUS_SET_BITRATE_REQUEST, ctypes.c_int(self.bitrate))
+        self.lib.opus_encoder_ctl(self.enc, self.OPUS_SET_VBR_REQUEST, ctypes.c_int(0))
+        self.lib.opus_encoder_ctl(self.enc, self.OPUS_SET_VBR_CONSTRAINT_REQUEST, ctypes.c_int(1))
+
+    def _bind(self) -> None:
+        self.lib.opus_encoder_create.restype = ctypes.c_void_p
+        self.lib.opus_decoder_create.restype = ctypes.c_void_p
+        self.lib.opus_encoder_ctl.restype = ctypes.c_int
+        self.lib.opus_encode.restype = ctypes.c_int
+        self.lib.opus_decode_float.restype = ctypes.c_int
+        self.lib.opus_encoder_destroy.argtypes = [ctypes.c_void_p]
+        self.lib.opus_decoder_destroy.argtypes = [ctypes.c_void_p]
+
+    def close(self) -> None:
+        if getattr(self, "enc", None):
+            self.lib.opus_encoder_destroy(self.enc)
+            self.enc = None
+        if getattr(self, "dec", None):
+            self.lib.opus_decoder_destroy(self.dec)
+            self.dec = None
+
+    def encode(self, pcm: np.ndarray) -> bytes:
+        frame = np.zeros(OPUS_FRAME_SAMPLES, dtype=np.int16)
+        n = min(len(pcm), OPUS_FRAME_SAMPLES)
+        clipped = np.clip(pcm[:n], -1.0, 1.0)
+        frame[:n] = (clipped * 32767.0).astype(np.int16)
+        out = (ctypes.c_ubyte * 4000)()
+        length = self.lib.opus_encode(
+            self.enc,
+            frame.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)),
+            OPUS_FRAME_SAMPLES,
+            out,
+            4000,
+        )
+        if length <= 0:
+            return bytes(OPUS_STORED_BYTES)
+        packet = bytes(out[:length])[:OPUS_STORED_BYTES]
+        return packet.ljust(OPUS_STORED_BYTES, b"\x00")
+
+    def decode(self, packet: Optional[bytes]) -> np.ndarray:
+        pcm = (ctypes.c_float * OPUS_FRAME_SAMPLES)()
+        if not packet:
+            n = self.lib.opus_decode_float(self.dec, None, 0, pcm, OPUS_FRAME_SAMPLES, 0)
+        else:
+            buf = (ctypes.c_ubyte * len(packet)).from_buffer_copy(packet)
+            n = self.lib.opus_decode_float(self.dec, buf, len(packet), pcm, OPUS_FRAME_SAMPLES, 0)
+        if n != OPUS_FRAME_SAMPLES:
+            n = self.lib.opus_decode_float(self.dec, None, 0, pcm, OPUS_FRAME_SAMPLES, 0)
+        out = np.frombuffer(pcm, dtype=np.float32, count=OPUS_FRAME_SAMPLES).copy()
+        return np.clip(out, -1.0, 1.0)
+
+    def reset_encoder(self) -> None:
+        err = ctypes.c_int()
+        if self.enc:
+            self.lib.opus_encoder_destroy(self.enc)
+        self.enc = self.lib.opus_encoder_create(
+            self.sample_rate, 1, self.OPUS_APPLICATION_VOIP, ctypes.byref(err)
+        )
+        if err.value != 0 or not self.enc:
+            raise RuntimeError(f"opus_encoder_create failed: {err.value}")
+        self._configure_encoder()
+
+    def reset_decoder(self) -> None:
+        err = ctypes.c_int()
+        if self.dec:
+            self.lib.opus_decoder_destroy(self.dec)
+        self.dec = self.lib.opus_decoder_create(self.sample_rate, 1, ctypes.byref(err))
 
 
 # ---------------------------------------------------------------------------
 # ITU-R M.1225 channel tap profiles
 # ---------------------------------------------------------------------------
 
-# Vehicular A (urban, NLOS) -- adapted for VHF rubber duck
 VEHICULAR_A_TAPS = {
     "delays_us": [0.0, 0.31, 0.71, 1.09, 1.73, 2.51],
     "powers_db": [0.0, -1.0, -9.0, -10.0, -15.0, -20.0],
 }
 
-# Pedestrian A (urban walking)
 PEDESTRIAN_A_TAPS = {
     "delays_us": [0.0, 0.11, 0.19, 0.41],
     "powers_db": [0.0, -9.7, -19.2, -22.8],
 }
 
-# Rural / LOS (Rician) -- simplified two-tap
 RURAL_LOS_TAPS = {
     "delays_us": [0.0, 0.30],
     "powers_db": [0.0, -15.0],
@@ -142,83 +202,31 @@ RURAL_LOS_TAPS = {
 @dataclass
 class ChannelScenario:
     name: str
-    model: str          # 'rayleigh' or 'rician'
-    doppler_hz: float   # max Doppler shift in Hz
-    delay_profile: dict # tap delays and powers
-    k_factor_db: float  # Rician K in dB (0 = Rayleigh)
+    model: str
+    doppler_hz: float
+    delay_profile: dict
+    k_factor_db: float
     description: str
 
 
 SCENARIOS = [
-    ChannelScenario(
-        name="urban_stationary",
-        model="rayleigh",
-        doppler_hz=1.0,
-        delay_profile=VEHICULAR_A_TAPS,
-        k_factor_db=0.0,
-        description="Handheld urban stationary -- body shadowing, NLOS dominant",
-    ),
-    ChannelScenario(
-        name="walking_city",
-        model="rayleigh",
-        doppler_hz=2.0,
-        delay_profile=PEDESTRIAN_A_TAPS,
-        k_factor_db=0.0,
-        description="Handheld walking city -- ~5 km/h, random orientation",
-    ),
-    ChannelScenario(
-        name="vehicle_50kmh",
-        model="rayleigh",
-        doppler_hz=7.0,
-        delay_profile=VEHICULAR_A_TAPS,
-        k_factor_db=0.0,
-        description="Handheld in vehicle 50 km/h -- window glass ~3 dB attenuation",
-    ),
-    ChannelScenario(
-        name="vehicle_120kmh",
-        model="rayleigh",
-        doppler_hz=16.0,
-        delay_profile=VEHICULAR_A_TAPS,
-        k_factor_db=0.0,
-        description="Handheld in vehicle 120 km/h -- rapid multipath evolution",
-    ),
-    ChannelScenario(
-        name="rural_open",
-        model="rician",
-        doppler_hz=1.0,
-        delay_profile=RURAL_LOS_TAPS,
-        k_factor_db=4.0,
-        description="Handheld rural open -- partial LOS, low antenna height",
-    ),
-    ChannelScenario(
-        name="to_repeater",
-        model="rician",
-        doppler_hz=2.0,
-        delay_profile=RURAL_LOS_TAPS,
-        k_factor_db=6.0,
-        description="Handheld to elevated repeater -- partial LOS, repeater high",
-    ),
+    ChannelScenario("urban_stationary", "rayleigh", 1.0, VEHICULAR_A_TAPS, 0.0,
+                    "Handheld urban stationary -- body shadowing, NLOS dominant"),
+    ChannelScenario("walking_city", "rayleigh", 2.0, PEDESTRIAN_A_TAPS, 0.0,
+                    "Handheld walking city -- ~5 km/h, random orientation"),
+    ChannelScenario("vehicle_50kmh", "rayleigh", 7.0, VEHICULAR_A_TAPS, 0.0,
+                    "Handheld in vehicle 50 km/h -- window glass ~3 dB attenuation"),
+    ChannelScenario("vehicle_120kmh", "rayleigh", 16.0, VEHICULAR_A_TAPS, 0.0,
+                    "Handheld in vehicle 120 km/h -- rapid multipath evolution"),
+    ChannelScenario("rural_open", "rician", 1.0, RURAL_LOS_TAPS, 4.0,
+                    "Handheld rural open -- partial LOS, low antenna height"),
+    ChannelScenario("to_repeater", "rician", 2.0, RURAL_LOS_TAPS, 6.0,
+                    "Handheld to elevated repeater -- partial LOS, repeater high"),
 ]
 
 
-# ---------------------------------------------------------------------------
-# ITU-R M.1225 Jakes fading model
-# ---------------------------------------------------------------------------
-
 def _jakes_fading(n: int, fd: float, sr: float, n_sinusoids: int = 16,
                   rng: Optional[np.random.Generator] = None) -> np.ndarray:
-    """
-    Generate a complex Rayleigh fading sequence using the Jakes model.
-    ITU-R M.1225 section B.1.
-
-    Parameters
-    ----------
-    n            : number of samples
-    fd           : maximum Doppler frequency (Hz)
-    sr           : sample rate (Hz)
-    n_sinusoids  : number of sinusoids (16 gives good statistics)
-    rng          : optional numpy random generator for reproducibility
-    """
     if rng is None:
         rng = np.random.default_rng()
     t = np.arange(n) / sr
@@ -230,79 +238,186 @@ def _jakes_fading(n: int, fd: float, sr: float, n_sinusoids: int = 16,
     return h / np.sqrt(n_sinusoids)
 
 
-def apply_itu_vhf_channel(
-    samples: np.ndarray,
+def _fractional_delay(x: np.ndarray, delay_samp: float) -> np.ndarray:
+    if delay_samp <= 0.0:
+        return x
+    n = np.arange(len(x), dtype=np.float64)
+    src = n - delay_samp
+    re = np.interp(src, n, np.real(x), left=0.0, right=0.0)
+    im = np.interp(src, n, np.imag(x), left=0.0, right=0.0)
+    return re + 1j * im
+
+
+def apply_itu_symbol_channel(
+    symbols: np.ndarray,
     sr: float,
     scenario: ChannelScenario,
     snr_db: float,
+    freq_offset_hz: float = 0.0,
     seed: int = 42,
 ) -> np.ndarray:
-    """
-    Apply an ITU-R M.1225 VHF channel model to a real audio signal.
-
-    Steps:
-      1. Convert to analytic signal (complex baseband)
-      2. Apply multipath delay taps with Jakes fading per tap
-      3. Add AWGN at requested SNR
-      4. Return real part at original sample rate
-
-    Parameters
-    ----------
-    samples  : float32/float64 audio, normalised to [-1, 1]
-    sr       : sample rate in Hz
-    scenario : ChannelScenario instance
-    snr_db   : target SNR in dB (signal power / noise power)
-    seed     : RNG seed for reproducibility
-    """
+    """Apply ITU fading, AWGN and carrier frequency offset to complex symbols."""
     rng = np.random.default_rng(seed)
-    n = len(samples)
-
+    n = len(symbols)
     tap_delays_us = scenario.delay_profile["delays_us"]
     tap_powers_db = scenario.delay_profile["powers_db"]
-    tap_delays_samp = [int(round(d * 1e-6 * sr)) for d in tap_delays_us]
-    tap_powers_lin  = [10 ** (p / 20) for p in tap_powers_db]
-    max_delay = max(tap_delays_samp)
+    tap_powers_lin = [10 ** (p / 10.0) for p in tap_powers_db]
+    power_sum = sum(tap_powers_lin) or 1.0
+    tap_amps = [math.sqrt(p / power_sum) for p in tap_powers_lin]
 
-    # Analytic (complex) baseband representation
-    s_complex = scipy_signal.hilbert(samples)
-
-    # Output buffer with room for max delay
-    out_len = n + max_delay
-    output = np.zeros(out_len, dtype=complex)
-
+    output = np.zeros(n, dtype=complex)
     k_lin = 10 ** (scenario.k_factor_db / 10) if scenario.k_factor_db > 0 else 0.0
 
-    for delay_samp, power_lin in zip(tap_delays_samp, tap_powers_lin):
-        fade = _jakes_fading(n, scenario.doppler_hz, sr,
-                             n_sinusoids=16, rng=rng)
+    for delay_us, amp in zip(tap_delays_us, tap_amps):
+        fade = _jakes_fading(n, scenario.doppler_hz, sr, n_sinusoids=16, rng=rng)
         if scenario.model == "rician" and k_lin > 0:
-            # Rician: superimpose LOS component on Rayleigh scatter
             los_amplitude = np.sqrt(k_lin / (k_lin + 1))
             scatter_scale = np.sqrt(1.0 / (k_lin + 1))
             fade = los_amplitude + scatter_scale * fade
-        output[delay_samp: delay_samp + n] += power_lin * fade * s_complex
+        # ITU VHF tap delays are microseconds. At the symbol rate they are far
+        # below one symbol, so a sub-sample interpolator would only invent ISI.
+        # Combine those taps as flat fading; apply a real delay only if it is
+        # at least half a symbol.
+        delay_samp = delay_us * 1e-6 * sr
+        delayed = symbols if delay_samp < 0.5 else _fractional_delay(symbols, delay_samp)
+        output += amp * fade * delayed
 
-    output = output[:n]
-
-    # Normalise faded signal power before adding noise
-    faded_power = np.mean(np.abs(output) ** 2)
+    faded_power = float(np.mean(np.abs(output) ** 2))
     if faded_power > 0:
-        output /= np.sqrt(faded_power)
+        output /= math.sqrt(faded_power)
 
-    # Add AWGN at requested SNR
-    snr_lin = 10 ** (snr_db / 10)
+    if freq_offset_hz:
+        t = np.arange(n) / sr
+        output *= np.exp(1j * 2.0 * np.pi * freq_offset_hz * t)
+
+    snr_lin = 10 ** (snr_db / 10.0)
     noise_power = 1.0 / snr_lin
-    noise = np.sqrt(noise_power / 2) * (
+    noise = np.sqrt(noise_power / 2.0) * (
         rng.standard_normal(n) + 1j * rng.standard_normal(n)
     )
-    output += noise
+    return output + noise
 
-    # Return real part, normalised to [-1, 1]
-    result = np.real(output).astype(np.float32)
-    peak = np.max(np.abs(result))
-    if peak > 0:
-        result /= peak
-    return result
+
+def bytes_to_qpsk(data: bytes) -> np.ndarray:
+    bits = np.unpackbits(np.frombuffer(data, dtype=np.uint8))
+    if bits.size % 2:
+        bits = np.append(bits, 0)
+    i = 1.0 - 2.0 * bits[0::2].astype(np.float64)
+    q = 1.0 - 2.0 * bits[1::2].astype(np.float64)
+    return (i + 1j * q) / math.sqrt(2.0)
+
+
+def qpsk_to_bytes(symbols: np.ndarray, nbytes: int) -> bytes:
+    bits = np.empty(symbols.size * 2, dtype=np.uint8)
+    bits[0::2] = (np.real(symbols) < 0).astype(np.uint8)
+    bits[1::2] = (np.imag(symbols) < 0).astype(np.uint8)
+    packed = np.packbits(bits)
+    return packed[:nbytes].tobytes().ljust(nbytes, b"\x00")
+
+
+def equalize_from_sync(
+    rx: np.ndarray,
+    tx_bytes: bytes,
+    last_gain: complex,
+    sample_rate: float,
+) -> Tuple[np.ndarray, complex]:
+    """Estimate carrier offset and complex gain from the known sync word."""
+    from sleipnir import frame_format as ff
+
+    tx = bytes_to_qpsk(tx_bytes)
+    n = min(len(rx), len(tx))
+    rx = rx[:n].copy()
+    tx = tx[:n]
+    gain = last_gain
+    if tx_bytes[:8] == ff.build_sync_frame(0)[:8] and n >= 32:
+        pilot_len = 196 if n >= 196 else 32
+        pilot_rx = rx[:pilot_len]
+        pilot_tx = tx[:pilot_len]
+        t_p = np.arange(pilot_len, dtype=np.float64)
+        metric0 = float(np.abs(np.vdot(pilot_tx, pilot_rx)))
+        best_cfo = 0.0
+        best_metric = metric0
+        for cand in range(-1200, 1201, 5):
+            mixed = pilot_rx * np.exp(-1j * 2.0 * np.pi * cand * t_p / sample_rate)
+            metric = float(np.abs(np.vdot(pilot_tx, mixed)))
+            if metric > best_metric:
+                best_metric = metric
+                best_cfo = float(cand)
+        if abs(best_cfo) >= 1.0 and best_metric > metric0 * 1.02:
+            for cand in range(int(best_cfo) - 20, int(best_cfo) + 21):
+                mixed = pilot_rx * np.exp(-1j * 2.0 * np.pi * cand * t_p / sample_rate)
+                metric = float(np.abs(np.vdot(pilot_tx, mixed)))
+                if metric > best_metric:
+                    best_metric = metric
+                    best_cfo = float(cand)
+            t = np.arange(n, dtype=np.float64)
+            rx *= np.exp(-1j * 2.0 * np.pi * best_cfo * t / sample_rate)
+            pilot_rx = rx[:pilot_len]
+        denom = np.vdot(pilot_tx, pilot_tx)
+        if abs(denom) > 0:
+            gain = np.vdot(pilot_tx, pilot_rx) / denom
+        if abs(gain) < 1e-12:
+            gain = 1.0 + 0.0j
+        rx = _track_frame_pilots(rx, tx_bytes)
+        return rx, gain
+    if abs(gain) < 1e-12:
+        gain = 1.0 + 0.0j
+    return rx / gain, gain
+
+
+def _track_frame_pilots(rx: np.ndarray, tx_bytes: bytes, block: int = 8) -> np.ndarray:
+    """Track the flat-fading gain using protocol pilots and QPSK decisions.
+
+    Each 49-byte frame is 196 QPSK symbols. The sync word, the voice type byte
+    and the trailing pad byte are known to the receiver, so they re-anchor
+    absolute phase after a deep fade. Decision-directed updates fill the rest
+    of the frame.
+    """
+    from sleipnir import frame_format as ff
+
+    nframes = len(tx_bytes) // VOICE_FRAME_SIZE
+    out = np.empty_like(rx)
+    gain = 1.0 + 0.0j
+    scale = 1.0 / math.sqrt(2.0)
+    symbols_per_frame = VOICE_FRAME_SIZE * 4
+    voice_pilots = np.concatenate([bytes_to_qpsk(b"\x00"), bytes_to_qpsk(b"\x00")])
+
+    for fi in range(nframes):
+        start = fi * symbols_per_frame
+        if start + symbols_per_frame > len(rx):
+            break
+        frame = tx_bytes[fi * VOICE_FRAME_SIZE : (fi + 1) * VOICE_FRAME_SIZE]
+        if frame[:8] == ff.build_sync_frame(0)[:8]:
+            ref = bytes_to_qpsk(frame[:8])
+            slp = rx[start : start + 32]
+        else:
+            ref = voice_pilots
+            slp = np.concatenate([rx[start : start + 4], rx[start + 48 * 4 : start + 49 * 4]])
+        denom = np.vdot(ref, ref)
+        if abs(denom) > 0:
+            measured = np.vdot(ref, slp) / denom
+            if abs(measured) > 0.12:
+                gain = measured if fi == 0 else (0.25 * gain + 0.75 * measured)
+
+        stop = start + symbols_per_frame
+        for b0 in range(start, stop, block):
+            b1 = min(stop, b0 + block)
+            sl = rx[b0:b1]
+            eq = sl / gain if abs(gain) > 1e-12 else sl
+            out[b0:b1] = eq
+            decided = ((np.where(np.real(eq) >= 0.0, 1.0, -1.0)
+                        + 1j * np.where(np.imag(eq) >= 0.0, 1.0, -1.0)) * scale)
+            dden = np.vdot(decided, decided)
+            if abs(dden) > 0:
+                measured = np.vdot(decided, sl) / dden
+                if abs(measured) > 0.15:
+                    gain = 0.25 * gain + 0.75 * measured
+
+    tail = nframes * symbols_per_frame
+    if tail < len(rx):
+        gain_safe = gain if abs(gain) > 1e-12 else 1.0 + 0.0j
+        out[tail:] = rx[tail:] / gain_safe
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -310,86 +425,59 @@ def apply_itu_vhf_channel(
 # ---------------------------------------------------------------------------
 
 def load_wav(path: str) -> Tuple[np.ndarray, int]:
-    """Load a WAV file, return (float32 samples normalised to [-1,1], sample_rate)."""
     with wave.open(path, "rb") as w:
-        sr   = w.getframerate()
-        sw   = w.getsampwidth()
-        raw  = w.readframes(w.getnframes())
+        sr = w.getframerate()
+        sw = w.getsampwidth()
+        nch = w.getnchannels()
+        raw = w.readframes(w.getnframes())
     if sw == 2:
         s = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
     elif sw == 4:
         s = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
     else:
         raise ValueError(f"Unsupported sample width: {sw}")
+    if nch > 1:
+        s = s.reshape(-1, nch)[:, 0]
     return s, sr
 
 
-def save_wav(path: str, samples: np.ndarray, sr: int) -> None:
-    """Save float32 samples as 16-bit WAV."""
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    s16 = (np.clip(samples, -1, 1) * 32767).astype(np.int16)
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(sr)
-        w.writeframes(s16.tobytes())
+def resample_to_48k(samples: np.ndarray, sr: int) -> Tuple[np.ndarray, int]:
+    if sr == 48000:
+        return samples.astype(np.float32), 48000
+    n_out = int(round(len(samples) * 48000 / sr))
+    out = scipy_signal.resample(samples, n_out).astype(np.float32)
+    return out, 48000
 
 
 # ---------------------------------------------------------------------------
-# gr-sleipnir chain stub (used when GR4 package not installed)
+# Codec + PDU chain
 # ---------------------------------------------------------------------------
 
 class SleipnirChainStub:
-    """
-    Fallback when python/sleipnir is not importable.
-
-    Applies a monotone FER-vs-Eb/N0 heuristic from the surrogate digital Pb model
-    (not bit-accurate; use SleipnirChain when imports succeed).
-    """
-    FRAME_BYTES = 48
-    FRAMES_PER_SUPERFRAME = 25
-    OPUS_FRAME_BYTES = 40
-
-    def process(
-        self,
-        audio: np.ndarray,
-        sr: int,
-        digital_ebno_db: float = 0.0,
-        rng: Optional[np.random.Generator] = None,
-    ) -> Tuple[np.ndarray, dict]:
-        if rng is None:
-            rng = np.random.default_rng(0)
-
-        pb = bpsk_awgn_bit_error_probability(digital_ebno_db)
-        rms = float(np.sqrt(np.mean(audio.astype(np.float64) ** 2)))
-        analogue_gate = float(np.clip(1.0 - rms * 8.0, 0.0, 1.0))
-
-        fer = float(np.clip(pb * 180.0 * (1.0 - analogue_gate * 0.15), 0.0, 1.0))
-        total_frames_guess = max(24, len(audio) // max(1, int(sr * 0.020)))
-        frame_errors = int(round(min(fer, 1.0) * float(total_frames_guess)))
+    def process(self, audio, sr, digital_ebno_db=0.0, rng=None, freq_offset_hz=0.0):
+        decoded = audio.astype(np.float32) * np.float32(0.5)
         stats = {
-            "frame_error_rate": round(fer, 4),
-            "frame_errors": frame_errors,
-            "total_frames": total_frames_guess,
-            "sync_detected": rms > 0.03,
+            "frame_error_rate": 1.0,
+            "frame_errors": 0,
+            "total_frames": 0,
+            "sync_detected": False,
         }
-        decoded = (audio.astype(np.float32)) * np.float32(1.0 - fer * 0.75)
         return decoded, stats
 
 
 class SleipnirChain:
     """
-    PDU-level chain aligned with GNURadio 4 sleipnir analogue:
-
-      float audio -> nominal 40-byte "Opus placeholders" -> SuperframeAssembler
-      -> IID bit corruption (BPSK-AWGN Pb from swept Eb/N0) -> SuperframeParser
-
-    FER/status come from Parser counters; decoded audio reconstructs placeholders
-    from per-49-byte frame inspection (excluding sync frames), matching Parser rules.
+    float audio -> Opus CBR -> SuperframeAssembler -> QPSK ITU channel
+    -> SuperframeParser -> Opus decode / PLC
     """
+
     def __init__(self, callsign: str = "N0CALL"):
-        self.assembler = SuperframeAssembler(callsign=callsign)
+        self.assembler = SuperframeAssembler(callsign=callsign, sync_frame_interval=1)
         self.parser = SuperframeParser(local_callsign=callsign)
+        self.codec = LibOpus()
+
+    def close(self) -> None:
+        self.codec.close()
 
     def process(
         self,
@@ -397,53 +485,63 @@ class SleipnirChain:
         sr: int,
         digital_ebno_db: float,
         rng: np.random.Generator,
+        scenario: Optional[ChannelScenario] = None,
+        freq_offset_hz: float = 0.0,
+        seed: int = 42,
     ) -> Tuple[np.ndarray, dict]:
         from sleipnir import frame_format as ff
 
         self.assembler.reset()
         self.parser.reset()
+        self.codec.reset_encoder()
+        self.codec.reset_decoder()
 
-        opus_frame_samples = int(sr * 0.020)
-        frames: List[bytes] = []
-        for i in range(0, len(audio) - opus_frame_samples + 1, opus_frame_samples):
-            chunk = audio[i : i + opus_frame_samples]
-            frame_bytes = chunk.astype(np.float32).tobytes()[:40]
-            frames.append(frame_bytes.ljust(40, b"\x00"))
+        if sr != 48000:
+            audio, sr = resample_to_48k(audio, sr)
 
-        n_sf = len(frames) // VOICE_FRAMES_PER_SF
+        n_frames = len(audio) // OPUS_FRAME_SAMPLES
+        packets: List[bytes] = []
+        for i in range(n_frames):
+            chunk = audio[i * OPUS_FRAME_SAMPLES : (i + 1) * OPUS_FRAME_SAMPLES]
+            packets.append(self.codec.encode(chunk))
+
+        n_sf = len(packets) // VOICE_FRAMES_PER_SF
         decoded_chunks: List[np.ndarray] = []
         last_sync = False
+        scenario = scenario or SCENARIOS[0]
+        last_gain = 1.0 + 0.0j
 
         for blk in range(n_sf):
-            pdu_in = b"".join(frames[blk * VOICE_FRAMES_PER_SF : (blk + 1) * VOICE_FRAMES_PER_SF])
-            assembled = self.assembler.assemble(pdu_in)
-            corrupted = corrupt_pdu_iid_bits(assembled, digital_ebno_db, rng)
-            _parsed_opus, pstats, _text_frames = self.parser.parse(corrupted)
+            group = packets[blk * VOICE_FRAMES_PER_SF : (blk + 1) * VOICE_FRAMES_PER_SF]
+            opus_pdu = b"".join(p.ljust(OPUS_BYTES_PER_FRAME, b"\x00") for p in group)
+            assembled = self.assembler.assemble(opus_pdu)
+            symbols = bytes_to_qpsk(assembled)
+            rx = apply_itu_symbol_channel(
+                symbols, CHANNEL_SYMBOL_RATE_HZ, scenario, float(digital_ebno_db),
+                freq_offset_hz=freq_offset_hz, seed=seed + blk,
+            )
+            rx_eq, last_gain = equalize_from_sync(rx, assembled, last_gain, CHANNEL_SYMBOL_RATE_HZ)
+            recovered = qpsk_to_bytes(rx_eq, len(assembled))
+            _opus_bytes, pstats, _text = self.parser.parse(recovered)
             last_sync = bool(pstats.get("sync_detected", False))
 
             fsz = int(ff.VOICE_FRAME_SIZE)
             pos = 0
-            waveform_blocks: List[np.ndarray] = []
-            while pos + fsz <= len(corrupted):
-                fr = corrupted[pos : pos + fsz]
+            voice_seen = 0
+            while pos + fsz <= len(recovered) and voice_seen < VOICE_FRAMES_PER_SF:
+                fr = recovered[pos : pos + fsz]
                 pos += fsz
-
-                tb = np.zeros(opus_frame_samples, dtype=np.float32)
                 if ff.is_sync_frame(fr):
                     continue
+                voice_seen += 1
                 if int(fr[0]) != int(ff.FRAME_TYPE_VOICE):
-                    waveform_blocks.append(tb)
+                    decoded_chunks.append(self.codec.decode(None))
                     continue
-                payload = bytes(fr[1 : 1 + int(ff.OPUS_STORED_BYTES)]).ljust(40, b"\x00")
-                nfloat = len(payload) // 4
-                floats = np.frombuffer(payload[: nfloat * 4], dtype=np.float32).copy()
-                ncopy = min(int(floats.size), opus_frame_samples)
-                tb[:ncopy] = floats[:ncopy]
-
-                waveform_blocks.append(tb)
-
-            if waveform_blocks:
-                decoded_chunks.append(np.concatenate(waveform_blocks))
+                pkt = bytes(fr[1 : 1 + int(ff.OPUS_STORED_BYTES)])
+                decoded_chunks.append(self.codec.decode(pkt))
+            while voice_seen < VOICE_FRAMES_PER_SF:
+                decoded_chunks.append(self.codec.decode(None))
+                voice_seen += 1
 
         decoded = (
             np.concatenate(decoded_chunks)
@@ -464,6 +562,7 @@ class SleipnirChain:
             "total_frames": total_frames,
             "sync_detected": last_sync,
         }
+        _ = rng
         return decoded, stats
 
 
@@ -471,49 +570,73 @@ class SleipnirChain:
 # Quality metrics
 # ---------------------------------------------------------------------------
 
+def _finite_pair(reference: np.ndarray, degraded: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    n = min(len(reference), len(degraded))
+    ref = np.nan_to_num(reference[:n].astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+    deg = np.nan_to_num(degraded[:n].astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+    return ref, deg
+
+
+def align_decoded(reference: np.ndarray, degraded: np.ndarray, max_delay: int = 480) -> np.ndarray:
+    ref, deg = _finite_pair(reference, degraded)
+    if ref.size < max_delay + 16 or deg.size < max_delay + 16:
+        return deg.astype(np.float32)
+    window = min(len(ref), 16000)
+    r = ref[:window] - np.mean(ref[:window])
+    corr = scipy_signal.correlate(deg[: window + max_delay], r, mode="valid")
+    best_delay = int(np.argmax(corr)) if corr.size else 0
+    best_delay = min(max(best_delay, 0), max_delay)
+    aligned = np.zeros_like(ref)
+    src = deg[best_delay:]
+    aligned[: src.size] = src[: aligned.size]
+    return aligned.astype(np.float32)
+
+
 def compute_pesq(reference: np.ndarray, degraded: np.ndarray, sr: int) -> Optional[float]:
-    """ITU-T P.862 PESQ -- narrowband mode (sr must be 8000 or 16000)."""
     if not HAVE_PESQ:
         return None
     target_sr = 8000
+    ref, deg = _finite_pair(reference, degraded)
     if sr != target_sr:
-        ref_ds = scipy_signal.resample_poly(reference, target_sr, sr)
-        deg_ds = scipy_signal.resample_poly(degraded,  target_sr, sr)
-    else:
-        ref_ds, deg_ds = reference, degraded
-    n = min(len(ref_ds), len(deg_ds))
+        ref = scipy_signal.resample_poly(ref, target_sr, sr)
+        deg = scipy_signal.resample_poly(deg, target_sr, sr)
+    n = min(len(ref), len(deg))
+    if n < target_sr // 4:
+        return None
     try:
-        score = pesq_score(target_sr, ref_ds[:n].astype(np.float32),
-                           deg_ds[:n].astype(np.float32), "nb")
+        score = pesq_score(target_sr, ref[:n].astype(np.float32), deg[:n].astype(np.float32), "nb")
+        if not np.isfinite(score):
+            return None
         return round(float(score), 4)
     except Exception:
         return None
 
 
 def compute_stoi(reference: np.ndarray, degraded: np.ndarray, sr: int) -> Optional[float]:
-    """Short-Time Objective Intelligibility (STOI) -- range 0..1."""
     if not HAVE_STOI:
         return None
-    n = min(len(reference), len(degraded))
+    ref, deg = _finite_pair(reference, degraded)
+    if ref.size < sr // 4:
+        return None
     try:
-        score = stoi_score(reference[:n], degraded[:n], sr, extended=False)
+        score = stoi_score(ref, deg, sr, extended=False)
+        if not np.isfinite(score):
+            return None
         return round(float(score), 4)
     except Exception:
         return None
 
 
 def compute_snr_actual(reference: np.ndarray, degraded: np.ndarray) -> float:
-    """Actual signal-to-noise ratio between reference and degraded."""
-    n = min(len(reference), len(degraded))
-    sig     = reference[:n].astype(np.float64, copy=False)
-    noise   = sig - degraded[:n].astype(np.float64, copy=False)
-    sig_p   = float(np.mean(sig ** 2))
+    ref, deg = _finite_pair(reference, degraded)
+    noise = ref - deg
+    sig_p = float(np.mean(ref ** 2))
     noise_p = float(np.mean(noise ** 2))
-    if not np.isfinite(sig_p) or not np.isfinite(noise_p) or noise_p <= 1e-30:
-        if sig_p <= 1e-30:
-            return 0.0
-        return 99.0 if noise_p <= 1e-30 else 0.0
-    return round(float(10 * np.log10(sig_p / noise_p)), 2)
+    if sig_p <= 1e-30:
+        return 0.0
+    if noise_p <= 1e-30:
+        return 99.0
+    return round(float(10.0 * np.log10(sig_p / noise_p)), 2)
 
 
 # ---------------------------------------------------------------------------
@@ -524,6 +647,7 @@ def compute_snr_actual(reference: np.ndarray, degraded: np.ndarray) -> float:
 class TestResult:
     scenario: str
     snr_db: float
+    freq_offset_hz: float
     fer: float
     frame_errors: int
     total_frames: int
@@ -543,91 +667,99 @@ def run_sweep(
     scenarios: List[ChannelScenario],
     snr_range: range,
     out_dir: str,
+    freq_offsets: List[int],
+    duration_s: float = 10.0,
     callsign: str = "N0CALL",
     verbose: bool = True,
 ) -> List[TestResult]:
 
     os.makedirs(out_dir, exist_ok=True)
     reference, sr = load_wav(ref_path)
-
-    max_samples = sr * 10
+    reference, sr = resample_to_48k(reference, sr)
+    max_samples = int(sr * duration_s)
     reference = reference[:max_samples]
+    # Drop a trailing partial Opus frame so encode/decode lengths match.
+    n_keep = (len(reference) // OPUS_FRAME_SAMPLES) * OPUS_FRAME_SAMPLES
+    reference = reference[:n_keep]
 
     if HAVE_SLEIPNIR:
         chain = SleipnirChain(callsign=callsign)
-        chain_name = "sleipnir PDU analogue (assemble + IID bit flips + parser; matches C++ frame layout)"
+        chain_name = "sleipnir Opus + PDU + QPSK ITU channel + parser"
     else:
         chain = SleipnirChainStub()
         chain_name = "stub (gr-sleipnir GR4 not found)"
 
-    print(f"\ngr-sleipnir ITU VHF Channel Test")
+    print("\ngr-sleipnir ITU VHF Channel Test")
     print(f"Chain:     {chain_name}")
     print(f"Reference: {ref_path}  ({len(reference)/sr:.1f}s @ {sr} Hz)")
-    print(f"SNR range: {snr_range.start} to {snr_range.stop-1} dB "
-          f"({len(snr_range)} steps)")
+    print(f"SNR range: {snr_range.start} to {snr_range.stop-1} dB ({len(snr_range)} steps)")
+    print(f"Offsets:   {freq_offsets} Hz")
     print(f"Scenarios: {len(scenarios)}")
     print(f"Output:    {out_dir}")
     print("=" * 70)
 
-    results = []
+    results: List[TestResult] = []
 
-    for scenario in scenarios:
-        print(f"\n[{scenario.name}] {scenario.description}")
-        print(f"  Model={scenario.model}  fd={scenario.doppler_hz} Hz  "
-              f"K={scenario.k_factor_db} dB")
-        print(f"  {'SNR':>5}  {'FER':>7}  {'PESQ':>6}  {'STOI':>6}  "
-              f"{'ActSNR':>7}  {'Sync':>5}")
-        print(f"  {'-'*5}  {'-'*7}  {'-'*6}  {'-'*6}  {'-'*7}  {'-'*5}")
+    try:
+        for scenario in scenarios:
+            for freq_offset_hz in freq_offsets:
+                tag = scenario.name if freq_offset_hz == 0 else f"{scenario.name}_cfo_{freq_offset_hz:+d}Hz"
+                print(f"\n[{tag}] {scenario.description}")
+                print(f"  Model={scenario.model}  fd={scenario.doppler_hz} Hz  "
+                      f"K={scenario.k_factor_db} dB  df={freq_offset_hz} Hz")
+                print(f"  {'SNR':>5}  {'FER':>7}  {'PESQ':>6}  {'STOI':>6}  "
+                      f"{'ActSNR':>7}  {'Sync':>5}")
+                print(f"  {'-'*5}  {'-'*7}  {'-'*6}  {'-'*6}  {'-'*7}  {'-'*5}")
 
-        for snr_db in snr_range:
-            t0 = time.monotonic()
+                for snr_db in snr_range:
+                    t0 = time.monotonic()
+                    seed = (
+                        42
+                        + int(snr_db)
+                        + int(freq_offset_hz)
+                        + (zlib.adler32(scenario.name.encode("utf-8")) & 0x7FFFFFFF)
+                    ) & 0xFFFFFFFF
+                    rng = np.random.default_rng(seed)
 
-            degraded = apply_itu_vhf_channel(
-                reference, float(sr), scenario, float(snr_db),
-                seed=42 + snr_db
-            )
+                    decoded, stats = chain.process(
+                        reference, sr, float(snr_db), rng,
+                        scenario=scenario,
+                        freq_offset_hz=float(freq_offset_hz),
+                        seed=seed,
+                    )
+                    aligned = align_decoded(reference, decoded)
+                    pesq_val = compute_pesq(reference, aligned, sr)
+                    stoi_val = compute_stoi(reference, aligned, sr)
+                    actual_snr = compute_snr_actual(reference, aligned)
+                    elapsed = time.monotonic() - t0
 
-            seed = (
-                42
-                + int(snr_db)
-                + (zlib.adler32(scenario.name.encode("utf-8")) & 0x7FFFFFFF)
-            ) & 0xFFFFFFFF
-            rng = np.random.default_rng(seed)
+                    result = TestResult(
+                        scenario=tag,
+                        snr_db=float(snr_db),
+                        freq_offset_hz=float(freq_offset_hz),
+                        fer=stats["frame_error_rate"],
+                        frame_errors=stats["frame_errors"],
+                        total_frames=stats["total_frames"],
+                        sync_detected=stats["sync_detected"],
+                        pesq=pesq_val,
+                        stoi=stoi_val,
+                        actual_snr_db=actual_snr,
+                        elapsed_s=round(elapsed, 3),
+                    )
+                    results.append(result)
 
-            decoded, stats = chain.process(degraded, sr, float(snr_db), rng)
-
-            pesq_val   = compute_pesq(reference, decoded, sr)
-            stoi_val   = compute_stoi(reference, decoded, sr)
-            actual_snr = compute_snr_actual(reference, decoded)
-            elapsed    = time.monotonic() - t0
-
-            result = TestResult(
-                scenario=scenario.name,
-                snr_db=float(snr_db),
-                fer=stats["frame_error_rate"],
-                frame_errors=stats["frame_errors"],
-                total_frames=stats["total_frames"],
-                sync_detected=stats["sync_detected"],
-                pesq=pesq_val,
-                stoi=stoi_val,
-                actual_snr_db=actual_snr,
-                elapsed_s=round(elapsed, 3),
-            )
-            results.append(result)
-
-            pesq_str = f"{pesq_val:6.3f}" if pesq_val is not None else "   n/a"
-            stoi_str = f"{stoi_val:6.3f}" if stoi_val is not None else "   n/a"
-            sync_str = "YES" if stats["sync_detected"] else "NO "
-
-            print(f"  {snr_db:>5}  {stats['frame_error_rate']:>7.4f}  "
-                  f"{pesq_str}  {stoi_str}  {actual_snr:>7.2f}  {sync_str:>5}")
+                    if verbose:
+                        pesq_str = f"{pesq_val:6.3f}" if pesq_val is not None else "   n/a"
+                        stoi_str = f"{stoi_val:6.3f}" if stoi_val is not None else "   n/a"
+                        sync_str = "YES" if stats["sync_detected"] else "NO "
+                        print(f"  {snr_db:>5}  {stats['frame_error_rate']:>7.4f}  "
+                              f"{pesq_str}  {stoi_str}  {actual_snr:>7.2f}  {sync_str:>5}")
+    finally:
+        if hasattr(chain, "close"):
+            chain.close()
 
     return results
 
-
-# ---------------------------------------------------------------------------
-# Report writers
-# ---------------------------------------------------------------------------
 
 def write_csv(results: List[TestResult], path: str) -> None:
     with open(path, "w", newline="") as f:
@@ -645,7 +777,6 @@ def write_json(results: List[TestResult], path: str) -> None:
 
 
 def write_summary(results: List[TestResult], path: str) -> None:
-    """Per-scenario summary: operational SNR threshold (FER < 5%) and peak PESQ."""
     scenarios = dict()
     for r in results:
         scenarios.setdefault(r.scenario, []).append(r)
@@ -653,23 +784,24 @@ def write_summary(results: List[TestResult], path: str) -> None:
     lines = [
         "# gr-sleipnir ITU VHF Channel Test Summary\n",
         "## Rubber duck antenna, handheld operation\n",
-        "## Channel: ITU-R M.1225, Quality: ITU-T P.862 PESQ\n\n",
-        "| Scenario | Op.SNR (FER<5%) | Peak PESQ | Peak STOI | Notes |\n",
-        "|----------|----------------|-----------|-----------|-------|\n",
+        "## Channel: ITU-R M.1225 QPSK symbols, Quality: ITU-T P.862 PESQ on Opus PCM\n\n",
+        "| Scenario | Op.SNR (FER<5%) | PESQ at max SNR | STOI at max SNR | Notes |\n",
+        "|----------|-----------------|-----------------|-----------------|-------|\n",
     ]
 
     for name, res in scenarios.items():
-        scenario_obj = next(s for s in SCENARIOS if s.name == name)
         op_snr = ">{} dB".format(max(r.snr_db for r in res))
         for r in sorted(res, key=lambda x: x.snr_db):
             if r.fer < 0.05:
                 op_snr = f"{r.snr_db:.0f} dB"
                 break
-        peak_pesq = max((r.pesq for r in res if r.pesq is not None), default=None)
-        peak_stoi = max((r.stoi for r in res if r.stoi is not None), default=None)
-        pesq_str = f"{peak_pesq:.3f}" if peak_pesq else "n/a"
-        stoi_str = f"{peak_stoi:.3f}" if peak_stoi else "n/a"
-        note = f"fd={scenario_obj.doppler_hz}Hz K={scenario_obj.k_factor_db}dB"
+        # Report quality at the top of the sweep. A peak across SNR is not
+        # meaningful here: this reference is an 880 Hz pulse, and PESQ can
+        # spike when a few frames are lost.
+        top = max(res, key=lambda x: x.snr_db)
+        pesq_str = f"{top.pesq:.3f}" if top.pesq is not None and np.isfinite(top.pesq) else "n/a"
+        stoi_str = f"{top.stoi:.3f}" if top.stoi is not None and np.isfinite(top.stoi) else "n/a"
+        note = f"df={res[0].freq_offset_hz:.0f}Hz fer={top.fer:.3f}"
         lines.append(f"| {name} | {op_snr} | {pesq_str} | {stoi_str} | {note} |\n")
 
     with open(path, "w") as f:
@@ -677,42 +809,21 @@ def write_summary(results: List[TestResult], path: str) -> None:
     print(f"MD   -> {path}")
 
 
-# ---------------------------------------------------------------------------
-# Entry point
-# ---------------------------------------------------------------------------
-
 def main():
     parser = argparse.ArgumentParser(
         description="gr-sleipnir ITU VHF channel model test suite"
     )
-    parser.add_argument(
-        "--ref", default="/mnt/user-data/uploads/clean_pulse_60s.wav",
-        help="Reference WAV file (clean_pulse_60s.wav)"
-    )
-    parser.add_argument(
-        "--out", default="itu_vhf_results",
-        help="Output directory for CSV/JSON/Markdown results"
-    )
-    parser.add_argument(
-        "--callsign", default="N0CALL",
-        help="Callsign for gr-sleipnir superframe metadata"
-    )
-    parser.add_argument(
-        "--snr_min", type=int, default=-5,
-        help="Minimum SNR in dB (default: -5)"
-    )
-    parser.add_argument(
-        "--snr_max", type=int, default=15,
-        help="Maximum SNR in dB inclusive (default: 15)"
-    )
-    parser.add_argument(
-        "--scenario", type=int, default=None,
-        help="Run only scenario N (1-6). Default: all."
-    )
-    parser.add_argument(
-        "--quiet", action="store_true",
-        help="Suppress per-SNR output"
-    )
+    parser.add_argument("--ref", default=str(DEFAULT_REF), help="Reference WAV file")
+    parser.add_argument("--out", default=str(HERE / "itu_vhf_results"),
+                        help="Output directory for CSV/JSON/Markdown results")
+    parser.add_argument("--callsign", default="N0CALL")
+    parser.add_argument("--snr_min", type=int, default=-5)
+    parser.add_argument("--snr_max", type=int, default=15)
+    parser.add_argument("--scenario", type=int, default=None, help="Run only scenario N (1-6)")
+    parser.add_argument("--duration", type=float, default=10.0, help="Seconds of reference audio")
+    parser.add_argument("--freq_offset", type=int, action="append", default=None,
+                        help="Frequency offset Hz; repeatable. Default: 0 and +/-100/500/1000")
+    parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
 
     if not Path(args.ref).exists():
@@ -727,6 +838,7 @@ def main():
             sys.exit(1)
         selected = [SCENARIOS[idx]]
 
+    freq_offsets = args.freq_offset if args.freq_offset else list(DEFAULT_FREQ_OFFSETS_HZ)
     snr_range = range(args.snr_min, args.snr_max + 1)
 
     t_total = time.monotonic()
@@ -735,6 +847,8 @@ def main():
         scenarios=selected,
         snr_range=snr_range,
         out_dir=args.out,
+        freq_offsets=freq_offsets,
+        duration_s=args.duration,
         callsign=args.callsign,
         verbose=not args.quiet,
     )
@@ -743,8 +857,8 @@ def main():
     print(f"\n{'='*70}")
     print(f"Total test time: {elapsed:.1f}s  ({len(results)} data points)")
 
-    write_csv(results,     os.path.join(args.out, "results.csv"))
-    write_json(results,    os.path.join(args.out, "results.json"))
+    write_csv(results, os.path.join(args.out, "results.csv"))
+    write_json(results, os.path.join(args.out, "results.json"))
     write_summary(results, os.path.join(args.out, "SUMMARY.md"))
 
     print("\nDone.")

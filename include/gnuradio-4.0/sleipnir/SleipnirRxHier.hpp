@@ -60,7 +60,11 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
     std::vector<std::uint8_t>  _rx_buf{};
     detail::OpusVoiceDecoder   _decoder{};
 
-    void start() noexcept { _decoder.reset(); }
+    void start() noexcept
+    {
+        _decoder.reset();
+        _audio_buf.reserve(64UZ * static_cast<std::size_t>(detail::kOpusFrameSamples));
+    }
 
     void stop() noexcept { _decoder.reset(); }
 
@@ -79,25 +83,26 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
         w.publish(1UZ);
     }
 
+    std::span<float> appendFrameSlot() noexcept
+    {
+        const std::size_t old = _audio_buf.size();
+        _audio_buf.resize(old + static_cast<std::size_t>(detail::kOpusFrameSamples));
+        return std::span<float>(_audio_buf.data() + old, static_cast<std::size_t>(detail::kOpusFrameSamples));
+    }
+
     void appendDecodedFrame(std::span<const std::uint8_t> opus_bytes) noexcept
     {
-        std::array<float, static_cast<std::size_t>(detail::kOpusFrameSamples)> pcm{};
-        if (_decoder.decodeFrame(opus_bytes, std::span<float>(pcm))) {
+        // decodeFrame conceals into the same slot when the packet is unusable,
+        // so a failed decode must not run PLC a second time.
+        if (_decoder.decodeFrame(opus_bytes, appendFrameSlot())) {
             _has_audio = true;
-            _audio_buf.insert(_audio_buf.end(), pcm.begin(), pcm.end());
-        } else {
-            appendPlcFrame();
         }
     }
 
     void appendPlcFrame() noexcept
     {
-        std::array<float, static_cast<std::size_t>(detail::kOpusFrameSamples)> pcm{};
-        if (_decoder.conceal(std::span<float>(pcm))) {
+        if (_decoder.conceal(appendFrameSlot())) {
             _has_audio = true;
-            _audio_buf.insert(_audio_buf.end(), pcm.begin(), pcm.end());
-        } else {
-            _audio_buf.insert(_audio_buf.end(), static_cast<std::size_t>(detail::kOpusFrameSamples), 0.0F);
         }
     }
 
