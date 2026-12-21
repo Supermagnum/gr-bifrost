@@ -23,6 +23,9 @@ Quality metrics:
     compare rather than the parser type-byte check.
   - BER over the same compared frame bits.
   - PESQ (ITU-T P.862) and STOI on Opus-decoded PCM versus the speech reference.
+  - audio_snr_vs_ref_db: decoded-audio SNR versus the reference WAV.
+  - channel_es_n0_db: measured Es/N0 on the received QPSK symbols from the
+    actual noiseless faded symbols versus the added noise.
 
 Default reference:
     tests/itu_speech_ref.wav -- LJ Speech LJ001-0001, resampled to 48 kHz mono.
@@ -264,8 +267,12 @@ def apply_itu_symbol_channel(
     snr_db: float,
     freq_offset_hz: float = 0.0,
     seed: int = 42,
-) -> np.ndarray:
-    """Apply ITU fading, AWGN and carrier frequency offset to complex symbols."""
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Apply ITU fading, AWGN and carrier frequency offset to complex symbols.
+
+    Returns ``(noisy_symbols, noiseless_symbols)``. The noiseless stream is
+    used to measure channel Es/N0 on the received symbols.
+    """
     rng = np.random.default_rng(seed)
     n = len(symbols)
     tap_delays_us = scenario.delay_profile["delays_us"]
@@ -304,7 +311,26 @@ def apply_itu_symbol_channel(
     noise = np.sqrt(noise_power / 2.0) * (
         rng.standard_normal(n) + 1j * rng.standard_normal(n)
     )
-    return output + noise
+    noiseless = output.copy()
+    return noiseless + noise, noiseless
+
+
+def measure_channel_es_n0_db(noisy: np.ndarray, noiseless: np.ndarray) -> Tuple[float, float, float]:
+    """Measured Es/N0 from received symbols: mean |noiseless|^2 / mean |noise|^2.
+
+    The noiseless stream is the actual faded, power-normalised, CFO-rotated
+    channel output before AWGN. The noise is the difference between the
+    received symbols and that noiseless stream. This is not a copy of the
+    requested SNR.
+    """
+    n = min(len(noisy), len(noiseless))
+    if n <= 0:
+        return 0.0, 0.0, 0.0
+    signal = noiseless[:n]
+    noise = noisy[:n] - signal
+    sig_energy = float(np.sum(np.abs(signal) ** 2))
+    noise_energy = float(np.sum(np.abs(noise) ** 2))
+    return sig_energy, noise_energy, float(n)
 
 
 def bytes_to_qpsk(data: bytes) -> np.ndarray:
@@ -472,6 +498,7 @@ class SleipnirChainStub:
             "ber": 1.0,
             "bit_errors": 0,
             "total_bits": 0,
+            "channel_es_n0_db": 0.0,
             "sync_detected": False,
         }
         return decoded, stats
@@ -532,16 +559,21 @@ class SleipnirChain:
         last_gain = 1.0 + 0.0j
         bit_errors = 0
         total_bits = 0
+        chan_sig_energy = 0.0
+        chan_noise_energy = 0.0
 
         for blk in range(n_sf):
             group = packets[blk * VOICE_FRAMES_PER_SF : (blk + 1) * VOICE_FRAMES_PER_SF]
             opus_pdu = b"".join(p.ljust(OPUS_BYTES_PER_FRAME, b"\x00") for p in group)
             assembled = self.assembler.assemble(opus_pdu)
             symbols = bytes_to_qpsk(assembled)
-            rx = apply_itu_symbol_channel(
+            rx, noiseless = apply_itu_symbol_channel(
                 symbols, CHANNEL_SYMBOL_RATE_HZ, scenario, float(digital_ebno_db),
                 freq_offset_hz=freq_offset_hz, seed=seed + blk,
             )
+            sig_e, noise_e, _n_sym = measure_channel_es_n0_db(rx, noiseless)
+            chan_sig_energy += sig_e
+            chan_noise_energy += noise_e
             rx_eq, last_gain = equalize_from_sync(rx, assembled, last_gain, CHANNEL_SYMBOL_RATE_HZ)
             recovered = qpsk_to_bytes(rx_eq, len(assembled))
             _opus_bytes, pstats, _text = self.parser.parse(recovered, expected_bytes=assembled)
@@ -587,6 +619,12 @@ class SleipnirChain:
         frame_errors = int(self.parser.frame_error_count)
         fer = float(frame_errors) / float(total_frames) if total_frames > 0 else 1.0
         ber = float(bit_errors) / float(total_bits) if total_bits > 0 else 1.0
+        if chan_sig_energy <= 1e-30:
+            channel_es_n0_db = 0.0
+        elif chan_noise_energy <= 1e-30:
+            channel_es_n0_db = 99.0
+        else:
+            channel_es_n0_db = round(float(10.0 * np.log10(chan_sig_energy / chan_noise_energy)), 2)
         stats = {
             "frame_error_rate": round(fer, 4),
             "frame_errors": frame_errors,
@@ -594,6 +632,7 @@ class SleipnirChain:
             "ber": round(ber, 6),
             "bit_errors": bit_errors,
             "total_bits": total_bits,
+            "channel_es_n0_db": channel_es_n0_db,
             "sync_detected": last_sync,
         }
         _ = rng
@@ -691,7 +730,8 @@ class TestResult:
     sync_detected: bool
     pesq: Optional[float]
     stoi: Optional[float]
-    actual_snr_db: float
+    audio_snr_vs_ref_db: float
+    channel_es_n0_db: float
     elapsed_s: float
 
 
@@ -745,8 +785,8 @@ def run_sweep(
                 print(f"  Model={scenario.model}  fd={scenario.doppler_hz} Hz  "
                       f"K={scenario.k_factor_db} dB  df={freq_offset_hz} Hz")
                 print(f"  {'SNR':>5}  {'FER':>7}  {'BER':>8}  {'PESQ':>6}  {'STOI':>6}  "
-                      f"{'ActSNR':>7}  {'Sync':>5}")
-                print(f"  {'-'*5}  {'-'*7}  {'-'*8}  {'-'*6}  {'-'*6}  {'-'*7}  {'-'*5}")
+                      f"{'AudSNR':>7}  {'EsN0':>7}  {'Sync':>5}")
+                print(f"  {'-'*5}  {'-'*7}  {'-'*8}  {'-'*6}  {'-'*6}  {'-'*7}  {'-'*7}  {'-'*5}")
 
                 for snr_db in snr_range:
                     t0 = time.monotonic()
@@ -767,7 +807,8 @@ def run_sweep(
                     aligned = align_decoded(reference, decoded)
                     pesq_val = compute_pesq(reference, aligned, sr)
                     stoi_val = compute_stoi(reference, aligned, sr)
-                    actual_snr = compute_snr_actual(reference, aligned)
+                    audio_snr = compute_snr_actual(reference, aligned)
+                    channel_es_n0 = stats["channel_es_n0_db"]
                     elapsed = time.monotonic() - t0
 
                     result = TestResult(
@@ -783,7 +824,8 @@ def run_sweep(
                         sync_detected=stats["sync_detected"],
                         pesq=pesq_val,
                         stoi=stoi_val,
-                        actual_snr_db=actual_snr,
+                        audio_snr_vs_ref_db=audio_snr,
+                        channel_es_n0_db=channel_es_n0,
                         elapsed_s=round(elapsed, 3),
                     )
                     results.append(result)
@@ -794,7 +836,7 @@ def run_sweep(
                         sync_str = "YES" if stats["sync_detected"] else "NO "
                         print(f"  {snr_db:>5}  {stats['frame_error_rate']:>7.4f}  "
                               f"{stats['ber']:>8.6f}  {pesq_str}  {stoi_str}  "
-                              f"{actual_snr:>7.2f}  {sync_str:>5}")
+                              f"{audio_snr:>7.2f}  {channel_es_n0:>7.2f}  {sync_str:>5}")
     finally:
         if hasattr(chain, "close"):
             chain.close()
@@ -842,7 +884,11 @@ def write_summary(results: List[TestResult], path: str) -> None:
         top = max(res, key=lambda x: x.snr_db)
         pesq_str = f"{top.pesq:.3f}" if top.pesq is not None and np.isfinite(top.pesq) else "n/a"
         stoi_str = f"{top.stoi:.3f}" if top.stoi is not None and np.isfinite(top.stoi) else "n/a"
-        note = f"df={res[0].freq_offset_hz:.0f}Hz fer={top.fer:.3f}"
+        note = (
+            f"df={res[0].freq_offset_hz:.0f}Hz fer={top.fer:.3f} "
+            f"ber={top.ber:.6f} audio_snr_vs_ref_db={top.audio_snr_vs_ref_db:.2f} "
+            f"channel_es_n0_db={top.channel_es_n0_db:.2f}"
+        )
         lines.append(f"| {name} | {op_snr} | {pesq_str} | {stoi_str} | {note} |\n")
 
     with open(path, "w") as f:

@@ -685,7 +685,7 @@ Older **`pytest`** scripts and **`tests/run_all_functionality_tests.sh`** target
 
 The 15 dB rows from the current `results.csv` (maximum SNR in the default sweep) are:
 
-| Scenario | SNR (dB) | FER | PESQ | STOI | ActSNR (dB) |
+| Scenario | SNR (dB) | FER | PESQ | STOI | audio_snr_vs_ref_db |
 |----------|----------|-----|------|------|-------------|
 | urban_stationary | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
 | urban_stationary_cfo_+100Hz | 15 | 0.0036 | 3.4386 | 0.8901 | 3.97 |
@@ -779,24 +779,30 @@ PESQ compares decoded speech with the original WAV, so it includes Opus coding l
 
 `compute_stoi` runs `pystoi` with `extended=False` at the working sample rate (48 kHz after resampling) on the delay-aligned pair (`tests/test_itu_vhf_channel.py:631-643`, `:746-748`). Codec-only STOI on the current clip is **0.9556**, which matches the FER 0 rows at 15 dB. After 7800 bit/s Opus the expected ceiling on this clip is that 0.9556 figure. Values near 0.5 indicate badly damaged speech.
 
-#### ActSNR
+#### audio_snr_vs_ref_db
 
-**Unit:** decibels (dB). ActSNR is the audio waveform SNR after decode.
+**Unit:** decibels (dB). `audio_snr_vs_ref_db` is the audio waveform SNR of the decoded PCM versus the reference WAV.
 
-After `align_decoded`, `compute_snr_actual` treats the reference WAV as the signal and `reference - decoded` as noise: `10 * log10(mean(ref^2) / mean((ref-decoded)^2))` (`tests/test_itu_vhf_channel.py:646-655`, `:746-749`). If the residual is numerically zero the function returns 99. If the reference has no power it returns 0.
+After `align_decoded`, `compute_snr_actual` treats the reference WAV as the signal and `reference - decoded` as noise: `10 * log10(mean(ref^2) / mean((ref-decoded)^2))`. If the residual is numerically zero the function returns 99. If the reference has no power it returns 0.
 
-ActSNR can differ from the requested SNR because:
+`audio_snr_vs_ref_db` can differ from the requested SNR because:
 
-- Requested SNR is symbol SNR on QPSK symbols. ActSNR is a waveform SNR of decoded audio versus the original WAV.
-- Opus is lossy. Codec-only ActSNR on the current clip is **8.16 dB**, which is what the FER 0 rows at 15 dB report.
-- Frame errors trigger Opus packet-loss concealment (`tests/test_itu_vhf_channel.py:551-558`), which further lowers ActSNR.
-- `align_decoded` may shift the decoded audio by up to 480 samples before the measurement (`tests/test_itu_vhf_channel.py:596-608`).
+- Requested SNR is symbol SNR on QPSK symbols. `audio_snr_vs_ref_db` is a waveform SNR of decoded audio versus the original WAV.
+- Opus is lossy. Codec-only `audio_snr_vs_ref_db` on the current clip is **8.16 dB**, which is what the FER 0 rows at 15 dB report.
+- Frame errors trigger Opus packet-loss concealment, which further lowers `audio_snr_vs_ref_db`.
+- `align_decoded` may shift the decoded audio by up to 480 samples before the measurement.
 
-A negative ActSNR means the residual is larger than the reference power. That can happen with PLC audio that is poorly correlated with the speech clip, even when the requested channel SNR is +15 dB.
+A negative `audio_snr_vs_ref_db` means the residual is larger than the reference power. That can happen with PLC audio that is poorly correlated with the speech clip, even when the requested channel SNR is +15 dB.
+
+#### channel_es_n0_db
+
+**Unit:** decibels (dB). `channel_es_n0_db` is the measured Es/N0 on the received QPSK symbols.
+
+The ITU channel returns both the noisy received symbols and the noiseless faded, power-normalised, CFO-rotated symbols. Es/N0 is `10 * log10(sum(|noiseless|^2) / sum(|noisy - noiseless|^2))` over the clip. Finite-sample noise makes this differ from the requested SNR. The column is not a copy of the requested SNR.
 
 #### Worked example (15 dB table)
 
-Read the `urban_stationary` row at 15 dB with 0 Hz offset as follows: at a requested QPSK symbol SNR of 15 dB on the urban stationary Rayleigh model, none of the 275 counted frames failed (FER 0.0000), narrowband PESQ was 3.5995 and STOI was 0.9556, both equal to codec-only scores on this clip, and the delay-aligned audio SNR versus the original WAV was 8.16 dB.
+Read the `urban_stationary` row at 15 dB with 0 Hz offset as follows: at a requested QPSK symbol SNR of 15 dB on the urban stationary Rayleigh model, none of the 275 counted frames failed (FER 0.0000), narrowband PESQ was 3.5995 and STOI was 0.9556, both equal to codec-only scores on this clip, and `audio_snr_vs_ref_db` versus the original WAV was 8.16 dB.
 
 #### Other terms used in this README
 
