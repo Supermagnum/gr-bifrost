@@ -42,6 +42,22 @@ else()
   set(GR_SLEIPNIR4_HAVE_OPUS ON)
 endif()
 
+# --- Optional: ALSA for real-time soundcard audio I/O ---
+find_package(ALSA QUIET)
+if(ALSA_FOUND)
+  message(STATUS "gr-sleipnir4: ALSA found — soundcard audio I/O enabled")
+  set(GR_SLEIPNIR4_HAVE_ALSA ON)
+else()
+  pkg_check_modules(PC_ALSA QUIET IMPORTED_TARGET alsa)
+  if(PC_ALSA_FOUND)
+    message(STATUS "gr-sleipnir4: ALSA found via pkg-config — soundcard audio I/O enabled")
+    set(GR_SLEIPNIR4_HAVE_ALSA ON)
+  else()
+    message(STATUS "gr-sleipnir4: ALSA not found — file audio I/O only")
+    set(GR_SLEIPNIR4_HAVE_ALSA OFF)
+  endif()
+endif()
+
 # --- Optional: OpenSSL for ECDSA frame signing ---
 find_package(OpenSSL QUIET)
 if(OpenSSL_FOUND)
@@ -87,6 +103,16 @@ target_link_libraries(gnuradio4-gr-sleipnir
 
 if(TARGET gnuradio4::gr-opus)
   target_link_libraries(gnuradio4-gr-sleipnir INTERFACE gnuradio4::gr-opus)
+endif()
+
+if(GR_SLEIPNIR4_HAVE_ALSA)
+  target_compile_definitions(gnuradio4-gr-sleipnir INTERFACE GR_SLEIPNIR4_HAVE_ALSA)
+  if(ALSA_FOUND)
+    target_include_directories(gnuradio4-gr-sleipnir INTERFACE ${ALSA_INCLUDE_DIRS})
+    target_link_libraries(gnuradio4-gr-sleipnir INTERFACE ${ALSA_LIBRARIES})
+  elseif(TARGET PkgConfig::PC_ALSA)
+    target_link_libraries(gnuradio4-gr-sleipnir INTERFACE PkgConfig::PC_ALSA)
+  endif()
 endif()
 
 if(GR_SLEIPNIR4_HAVE_OPENSSL)

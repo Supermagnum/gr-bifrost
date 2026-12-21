@@ -12,5 +12,6 @@
 #include <gnuradio-4.0/sleipnir/TextMessageParser.hpp>
 #include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
 #include <gnuradio-4.0/sleipnir/SleipnirRxHier.hpp>
+#include <gnuradio-4.0/sleipnir/AudioIo.hpp>
 
 #endif
