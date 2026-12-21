@@ -6,11 +6,12 @@
 - [About the Name](#about-the-name)
 - [Overview](#overview)
 - [Key Features](#key-features)
-- [Cryptography](#cryptography-brainpoolp256r1--chacha20poly1305-optional)
+- [Legal and Appropriate Uses](#legal-and-appropriate-uses-for-amateur-radio)
 - [Why Opus Over Codec2?](#why-opus-over-codec2)
 - [System Architecture](#system-architecture)
 - [Technical Specifications](#technical-specifications)
 - [Performance](#performance)
+- [Historical modulation notes](#historical-modulation-notes)
 - [Requirements](#requirements)
 - [Installation](#installation)
   - [1. Provide GNU Radio 4 and gr-opus](#1-provide-gnu-radio-4-and-gr-opus)
@@ -69,27 +70,17 @@ ctest --test-dir build --output-on-failure
 
 Module license: **GPLv3**.
 
-## Current Status (May 9, 2026)
+## Current Status
 
-### System Refactoring
+### Current implementation
 
-**Completed:**
-- **8-Carrier QPSK Modulation** - System refactored from 4FSK/8FSK to 8 parallel QPSK carriers
-  - 900 baud per carrier (7,200 total symbol rate)
-  - 2 bits per symbol (QPSK)
-  - ~1,000-1,200 Hz bandwidth per carrier with pulse shaping
-  - 1,300 Hz carrier spacing
-- **Tagged Stream Architecture** - Implemented tagged streams for reliable message delivery between decoder and parser
-- **Voice-Only Mode** - Core voice path prioritised; optional text messaging restored in GR4 blocks (see below)
-- **Soft-Decision LDPC** - Using soft-decision LDPC decoding with rate 2/3 for voice frames
-- **Multi-Carrier RX** - Full 8-carrier parallel demodulation with diversity combining
-
-**Current Implementation:**
-- TX chain: 8-carrier QPSK with frequency multiplexing
-- RX chain: 8 parallel QPSK demodulation chains with LLR combining
-- Message delivery: Tagged stream architecture for reliable PDU delivery
-- Frame processing: Voice superframes with optional TEXT trailer (64-byte fragments); encryption/APRS remain legacy GR3 paths
-- **Text messaging (GR4)**: `TextMessageAssembler` / `TextMessageParser` blocks, superframe TEXT trailer, M17 KISS bridge (`python/sleipnir/kiss_bridge.py`)
+- **One QPSK stream.** TX maps assembled bytes to a single QPSK symbol stream. The ITU harness uses that same one-stream channel. The GR4 headers contain no 8-carrier modulator.
+- **Opus at 48 kHz.** Voice uses 48 kHz mono, 40 ms frames (1920 samples), VOIP, CBR, 7800 bit/s. Each 40-byte packet is stored as 39 bytes in the voice frame.
+- **48-byte frames, CRC-16, format version 2.** Voice and sync frames are 48 bytes. Bytes 46-47 hold CRC-16/CCITT-FALSE over bytes 0-45. Byte 45 is format version 2.
+- **Soft-decision LDPC.** Voice uses `ldpc_voice_576_384.alist` (n=576, k=384, rate 2/3, 48 info bytes to 72 coded bytes). A 64-byte auth frame uses `ldpc_auth_1536_512.alist` (n=1536, k=512, rate 1/3). RX converts QPSK symbols to LLRs and soft-decodes. `--no-ldpc` keeps the uncoded ITU chain available.
+- **SNR is Es/N0** on the QPSK symbol stream in the ITU test.
+- **Text messaging (GR4):** `TextMessageAssembler` / `TextMessageParser`, superframe TEXT trailer, M17 KISS bridge (`python/sleipnir/kiss_bridge.py`).
+- **ITU results:** coded 3-seed sweep in `tests/itu_vhf_results/coded_3seed/`.
 
 ---
 
@@ -128,9 +119,9 @@ By using this software, you acknowledge that you have read, understood, and agre
 
 ## About the Name
 
-Sleipnir is the eight-legged horse of Odin, the Allfather in Norse mythology. According to the Prose Edda, Sleipnir was the finest of all horses, capable of traveling between the worlds of the gods, giants, and the dead. The name reflects the project's architecture:
+Sleipnir is the eight-legged horse of Odin, the Allfather in Norse mythology. According to the Prose Edda, Sleipnir was the finest of all horses, capable of traveling between the worlds of the gods, giants, and the dead. The name reflects the project's history and goals:
 
-- **Eight legs**: Representing the 8-carrier QPSK modulation system (8 parallel carriers working together)
+- **Eight legs**: From the earlier 8-carrier QPSK design. The current path is one QPSK stream. See [Historical modulation notes](#historical-modulation-notes).
 - **Speed and reliability**: Sleipnir's legendary speed and ability to traverse difficult terrain mirrors the system's goal of providing fast, reliable digital voice communication
 - **Connection between worlds**: Just as Sleipnir bridged the realms of Norse cosmology, this system bridges the gap between traditional ham radio and modern digital communication technology
 
@@ -138,18 +129,18 @@ The name embodies the project's ambition to be a superior mode of digital voice 
 
 ## Overview
 
-gr-sleipnir is an experimental digital voice communication system for ham radio that uses 8-carrier Quadrature Phase Shift Keying (QPSK) modulation with modern audio codec technology. The system is designed to fit within standard NFM channel spacing while providing significantly improved audio quality over older codec2-based systems. The 8-carrier architecture provides parallel transmission paths for robust communication.
+gr-sleipnir is an experimental digital voice communication system for ham radio. The current path uses one QPSK symbol stream, 48 kHz Opus, 48-byte CRC-16 version 2 frames, and soft-decision LDPC. The system is designed to fit within standard NFM channel spacing while providing improved audio quality over older codec2-based systems.
 
 ## Key Features
 
-- **8-Carrier QPSK Modulation**: 8 parallel QPSK carriers for robust parallel transmission
-- **Modern Audio Codec**: Uses Opus codec (via gr-opus module) for superior voice quality
-- **Forward Error Correction**: Soft-decision LDPC coding (rate 2/3) for robust communication
+- **One QPSK stream**: Single-carrier QPSK on the current TX/RX and ITU paths
+- **Modern Audio Codec**: Opus at 48 kHz, 40 ms, 7800 bit/s CBR
+- **Forward Error Correction**: Soft-decision LDPC. Voice matrix n=576, k=384 (rate 2/3). Auth64 matrix n=1536, k=512 (rate 1/3)
+- **Frame format**: 48-byte voice/sync frames with CRC-16/CCITT-FALSE and format version 2
 - **NFM Channel Spacing**: Designed to operate within standard narrowband FM channel allocations
 - **Voice Communication**: Primary digital voice mode; **UTF-8 text messaging** via 64-byte TEXT frames (M17-style callsigns, fragmentation, optional gr-linux-crypto when built with `HAVE_GR_LINUX_CRYPTO`)
-- **Multi-Carrier Architecture**: Parallel carrier processing with diversity combining at the receiver
 - **PTT Control**: Push-to-talk control integration for radio operation
-- **GNU Radio Integration**: Built on GNU Radio framework for flexibility and extensibility
+- **GNU Radio Integration**: Built on GNU Radio 4, with GR3-era files still in the tree
 
 
 ## Why Opus Over Codec2?
@@ -175,38 +166,25 @@ At comparable bitrates (e.g., 6-8 kbps), Opus provides noticeably better audio q
 
 The system consists of two main components:
 
-### 1. 8-Carrier QPSK Transceiver Flowgraphs
+### 1. Current voice path
 
-The system includes separate transmitter and receiver flowgraphs:
+The GNU Radio 4 TX/RX hier blocks and the Python ITU analogue use one QPSK stream.
 
 **Transmitter**:
-- WAV file source for audio input
-- Low-pass filter for audio preprocessing
-- Opus audio encoder
-- Superframe assembly
-- LDPC forward error correction (rate 2/3)
-- Bit interleaving across 8 carriers
-- 8 parallel QPSK symbol mapping and modulation chains
-- Root raised cosine pulse shaping
-- Frequency shifting for each carrier
-- Carrier combining (sum of all 8 carriers)
-- Complex baseband I/Q file output
+- 48 kHz audio
+- Opus encoder (40 ms, 7800 bit/s CBR, 39 stored bytes)
+- Superframe assembly of 48-byte voice/sync frames with CRC-16 version 2
+- Optional LDPC encode (`ldpc_voice_576_384`, and `ldpc_auth_1536_512` when signed)
+- QPSK mapping of the assembled or coded bytes
+- One complex symbol stream
 
 **Receiver**:
-- Complex baseband I/Q file input
-- Automatic gain control (AGC)
-- 8 parallel carrier separation and demodulation chains:
-  - Matched filtering (root raised cosine)
-  - Frequency shifting to baseband
-  - Costas loop for carrier recovery
-  - Symbol timing recovery
-  - QPSK to LLR conversion (soft decisions)
-- LLR diversity combining (sum of all 8 carriers)
-- LDPC soft-decision decoding (rate 2/3)
-- Superframe parsing
-- Opus audio decoder
-- Low-pass filter for audio post-processing
-- WAV file sink for audio output
+- One QPSK symbol stream
+- Carrier offset and gain recovery from the known sync word on the ITU path
+- QPSK LLRs
+- Soft LDPC decode when LDPC is enabled
+- Superframe parse with CRC-16 and type checks; lost frames use Opus PLC
+- Opus decoder at 48 kHz
 
 ### 2. gr-opus Module
 
@@ -219,258 +197,59 @@ The gr-opus module is a separate GNU Radio Out-of-Tree (OOT) module available at
 
 ## Technical Specifications
 
-### 8-Carrier QPSK Modulation
+### QPSK and framing
 
-The system uses 8 parallel QPSK carriers for robust voice communication:
-
-#### Per Carrier Specifications
-
-- **Modulation**: Quadrature Phase Shift Keying (QPSK)
-- **Symbol Rate**: 900 symbols/second per carrier
-- **Bits per Symbol**: 2 (QPSK)
-- **Bit Rate**: 1,800 bits/second per carrier
-- **Bandwidth**: ~1,000-1,200 Hz per carrier (with α=0.35 roll-off)
-- **Carrier Spacing**: 1,300 Hz between carriers
-
-#### Total System Specifications
-
-- **Total Carriers**: 8
-- **Total Symbol Rate**: 7,200 symbols/second (8 × 900)
-- **Total Bit Rate**: 14,400 bits/second (8 × 1,800)
-- **Total Bandwidth**: ~10,400-9,600 Hz (8 carriers × 1,300 Hz spacing)
-- **RF Sample Rate**: 48 kHz
-- **Audio Sample Rate**: 8 kHz
-
-**Pulse Shaping**:
-- Filter: Root Raised Cosine (RRC)
-- Roll-off factor (α): 0.35
-- Samples per symbol: Variable based on RF sample rate
-
-**Bitrate Budget**:
-- Opus voice (raw): Variable based on codec settings
-- LDPC rate 2/3 coded: Forward error correction for voice frames
-- Framing/sync: Frame structure and synchronization
-- Metadata/callsign: Callsign and frame metadata
-
-**Characteristics**:
-- Voice quality: High quality with Opus codec
-- FEC strength: Strong (rate 2/3 LDPC with soft-decision decoding)
-- Multi-carrier diversity: Parallel transmission provides robustness
-- Suitable for standard NFM channel spacing
+- **Modulation**: One QPSK symbol stream, 2 bits per symbol
+- **ITU channel clock**: 48000 symbols per second (`CHANNEL_SYMBOL_RATE_HZ`)
+- **Audio**: Opus 48 kHz mono, 40 ms frames, 7800 bit/s CBR
+- **Voice/sync frame**: 48 bytes, format version 2, CRC-16/CCITT-FALSE
+- **Superframe**: 24 voice frames; unsigned with sync is 25 x 48 = 1200 bytes
+- **LDPC voice**: n=576, k=384, rate 2/3; 48 info bytes become 72 coded bytes
+- **LDPC auth64**: n=1536, k=512, rate 1/3; 64 info bytes become 192 coded bytes
+- **LDPC auth32**: `ldpc_auth_768_256.alist`, n=768, k=256, rate 1/3
+- **Decoder**: soft-decision sum-product, max 20 iterations on the superframe path
+- **ITU SNR**: requested Es/N0 on the unit-power QPSK symbols
 
 ### General Specifications
 
-- **Codec**: Opus (via gr-opus module)
+- **Codec**: Opus (libopus in the ITU harness; GR4 `OpusVoiceCodec.hpp` uses the same 48 kHz / 7800 bit/s settings)
 - **Channel Spacing**: Compatible with standard NFM spacing (typically 12.5 kHz or 25 kHz)
 - **PTT Control**: Optional ZeroMQ message-based control
 
 ## Performance
 
-### Phase 2 & Phase 3 Test Results
+These figures are from the coded ITU VHF sweep in `tests/itu_vhf_results/coded_3seed/`. Each scenario / SNR / offset row is the mean and sample standard deviation of 3 seeds. SNR is requested Es/N0 on one QPSK symbol stream. The chain is Opus 48 kHz, 48-byte CRC-16 version 2 frames, LDPC encode, QPSK LLRs, soft LDPC decode, then parse.
 
-**Phase 2** (832 test scenarios, completed 2025-12-27):
-- **Duration**: 3h 10m 48s
-- **Operational SNR (FER < 5%)**: Updated thresholds for soft-decision decoder
-- **FER Floor**: 4% at high SNR (observed, not <1% as initially expected)
-- **Pass Rate**: 20.1% (167/832 tests passed)
-- **Investigation Findings**:
-  - Soft-decision decoder shows 4% FER floor (all tests with frames show exactly 4.00% FER)
-  - 67% of high SNR tests decode 0 frames (synchronization/demodulation issue)
-  - Thresholds adjusted from 2%/1% to 5%/5% to match actual performance
+Operational SNR is the lowest requested Es/N0 at which mean FER is strictly less than 0.05. Vehicle rows do not reach that mean FER by 15 dB.
 
-**Phase 3** (7,728 tests, **100% COMPLETE** as of 2025-12-11):
-- **Duration**: 26h 58m 44s
-- **4FSK**: 100% complete (3,864 tests)
-  - **FER Floor**: Expected <1% at high SNR (≥10 dB) with improved soft-decision decoder
-- **8FSK**: 100% complete (3,864 tests)
-  - **FER Floor**: Expected <1% at high SNR (≥10 dB) with improved soft-decision decoder
-- **Pass Rate**: 81.4% (6,292/7,728 tests passed)
-- **Complete Analysis Available**: See `test-results-files/analysis/` for comprehensive analyses (updated 2025-12-27)
+| Scenario | Op.SNR (mean FER < 5%) | FER mean at 15 dB | PESQ mean at 15 dB |
+|----------|------------------------|-------------------|--------------------|
+| rural_open | 6 dB | 0.0000 | 3.5995 |
+| to_repeater | 7 dB | 0.0000 | 3.5995 |
+| urban_stationary | 8 dB | 0.0133 | 3.1897 |
+| walking_city | 12 dB | 0.0303 | 3.0020 |
+| vehicle_50kmh | >15 dB | 0.1042 | 2.3742 |
+| vehicle_120kmh | >15 dB | 0.1224 | 2.0181 |
 
-**Channel Performance:**
-- **Clean Channel**: 5.15% mean FER, 94.2% pass rate (7% threshold)
-- **AWGN Channel**: 5.11% mean FER, 91.3% pass rate (7% threshold)
-- **Rayleigh Fading**: 6.14% mean FER, 91.3% pass rate (8% threshold, +1 dB penalty)
-- **Rician Fading**: 6.08% mean FER, 88.5% pass rate (8% threshold, +1 dB penalty)
-- **Frequency Offset Tolerance**:
-  - ±100 Hz: ~11% mean FER (12% threshold acceptable)
-  - ±500 Hz: ~13% mean FER (15% threshold acceptable)
-  - ±1 kHz: ~13-14% mean FER (20% threshold acceptable, known limitation)
+On this speech clip, codec-only PESQ is 3.5995 and codec-only STOI is 0.9556. Rows with mean FER 0 report those same scores. Vehicle channels remain above the 5 percent mean-FER target at 15 dB. The earlier one-seed urban claim that negative CFO was clearly worse than positive CFO does not hold across the three seeds; seed-level FER and PESQ gaps change sign.
 
-**Competitive Analysis:**
+Graphs from the same mean table:
 
-| Mode | Waterfall SNR | Operational SNR (FER<5%) | Audio Codec | Bitrate | Bandwidth | Advantage vs gr-sleipnir | Notes |
-|------|---------------|---------------------------|-------------|---------|------------|--------------------------|-------|
-| **gr-sleipnir (8FSK)** | 0 to +1 dB | 0-1 dB | Opus 8 kbps | 14,400 bps | ~11-12 kHz | Baseline | Measured |
-| **gr-sleipnir (4FSK)** | -1 dB | 0-1 dB | Opus 6 kbps | 9,600 bps | ~9-10 kHz | Baseline | Measured |
-| **M17** | +5 dB | +5-6 dB | Codec2 3.2 kbps | 9,600 bps | ~9 kHz | **+4-5 dB better** | Documented |
-| **DMR** | +5 to +7 dB | +6-8 dB | AMBE+2 2.45 kbps | 9,600 bps | 12.5 kHz | **+5-6 dB better** | Estimated |
-| **FreeDV 700D** | -2 to -3 dB | -1 to 0 dB | Codec2 0.7 kbps | 2,400 bps | ~1.2 kHz | **2-3 dB better SNR** | Very low audio quality (0.7 kbps) |
-| **FreeDV 2020** | +2 to +5 dB | +3-6 dB | Codec2 1.3 kbps | 4,800 bps | ~2.4 kHz | **+2-4 dB better** | |
-| **FreeDV 1600** | +2 dB | +3-4 dB | Codec2 1.6 kbps | 4,800 bps | ~2.4 kHz | **+2-3 dB better** | |
-| **D-STAR** | +4 to +6 dB* | +5-7 dB* | AMBE+ 2.45 kbps | 4,800 bps | 6.25 kHz | **+4-5 dB better*** | *Estimated, needs verification |
-| **Fusion (C4FM)** | +5 to +7 dB* | +6-8 dB* | AMBE+2 2.45 kbps | 9,600 bps | 12.5 kHz | **+5-6 dB better*** | *Estimated, similar to DMR |
-| **P25** | +4 to +6 dB* | +5-7 dB* | AMBE+2 2.45 kbps | 9,600 bps | 12.5 kHz | **+4-5 dB better*** | *Estimated, needs verification |
+- [FER vs Es/N0](tests/itu_vhf_results/coded_3seed/fer_vs_snr.png)
+- [PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed/pesq_vs_snr.png)
+- [BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed/ber_after_ldpc_vs_snr.png)
+- [STOI vs Es/N0](tests/itu_vhf_results/coded_3seed/stoi_vs_snr.png)
+- [urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed/urban_stationary_cfo_fer_vs_snr.png)
 
-**Notes on Competitive Analysis:**
-- **Measured values**: gr-sleipnir and M17 have documented/tested waterfall SNR values
-- **Estimated values** (marked with *): D-STAR, Fusion, and P25 values are estimates based on technical specifications and similar systems; specific waterfall measurements not found in public literature
-- **FreeDV modes**: FreeDV 700D actually outperforms gr-sleipnir on SNR (-2 to -3 dB vs 0 to +1 dB) but uses very low bitrate Codec2 (0.7 kbps) resulting in lower audio quality. FreeDV 2020 and 1600 modes are closer to gr-sleipnir performance
-- **DMR**: Based on documented ~7 dB SNR requirement for reliable operation
-- **Audio quality trade-off**: Lower SNR modes (FreeDV 700D) sacrifice audio quality for sensitivity; gr-sleipnir prioritizes audio quality (Opus 6-8 kbps) while maintaining competitive SNR performance
+The full 15 dB mean+/-std table is in [ITU VHF results](#itu-vhf-results). Column definitions are in [Reading the test results](#reading-the-test-results).
 
-**Key Advantages of gr-sleipnir:**
-- **Competitive SNR performance**: 3-6 dB better than most commercial/proprietary modes (M17, DMR, D-STAR, Fusion, P25)
-- **Superior audio quality**: Modern Opus codec (6-8 kbps) provides excellent quality vs AMBE+2/Codec2 (2.45-3.2 kbps)
-- **Balanced performance**: Unlike FreeDV 700D (which achieves -2 to -3 dB SNR but with very low quality 0.7 kbps audio), gr-sleipnir maintains competitive SNR (0 to +1 dB) while delivering high-quality audio
-- **Higher audio bitrate**: 6-8 kbps Opus vs 2.45-3.2 kbps for most other modes
-- **Open source**: Full transparency and customization vs proprietary systems
-- **Flexible bandwidth**: 9-12 kHz fits standard NFM spacing
+## Historical modulation notes
 
-**Limitation:**
-- **4-5% FER floor**: Hard-decision LDPC decoder prevents achieving <1% FER (soft-decision decoder would eliminate this)
-- **Frequency offset tolerance**: System tolerates ±100 Hz offset well, ±500 Hz with moderate degradation, ±1 kHz causes significant FER increase (13-14% vs 4-5% baseline). Frequency offset compensation recommended for offsets >500 Hz.
+The following material is historical. It is not the current TX/RX or ITU path.
 
-**Detailed Analysis:**
-Comprehensive analysis reports available in `test-results-files/analysis/`:
-- Performance curves and publication-ready figures
-- Detailed statistics by SNR range
-- Audio quality (WarpQ) analysis
-- Waterfall characterization
-- FER floor analysis
-- Channel model validation
-- Comparative analysis vs M17, DMR, FreeDV, D-STAR, Fusion, and P25
+**4FSK and 8FSK.** An earlier GNU Radio 3 campaign tested 4FSK and 8FSK with WarpQ scoring. Reported Phase 3 figures included 4FSK waterfall SNR -1 dB, 8FSK waterfall SNR 0 to +1 dB, 4FSK FER floor 6.45 percent, 8FSK FER floor 6.92 percent, and a recommendation to use 8FSK as the primary mode with 4FSK as a weak-signal fallback. Those files lived under `test-results-files/`, which is not in this repository layout. Treat those numbers as context only.
 
-**Performance Visualizations:**
-- [Performance Curves](test-results-files/analysis/performance_curves.png) - FER vs SNR plots for 4FSK and 8FSK
-- [Publication-Ready FER vs SNR (PNG)](test-results-files/analysis/publication_fer_vs_snr.png) - High-resolution performance plot
-- [Publication-Ready FER vs SNR (PDF)](test-results-files/analysis/publication_fer_vs_snr.pdf) - Vector format for publications
-
-See [Test Results](docs/TEST_RESULTS.md) for complete Phase 2 results and [Analysis Summary](test-results-files/analysis/ANALYSIS_SUMMARY.md) for detailed findings.
-
-### gr-sleipnir Performance Validation
-
-Comprehensive GNU Radio simulation testing of gr-sleipnir demonstrates **-1 dB SNR waterfall for 4FSK mode** and **0-1 dB SNR for 8FSK mode** (Phase 2: 1,664 test runs completed December 27, 2025; Phase 3: 7,728 test scenarios completed December 11, 2025, **100% complete**). Testing methodology employed systematic SNR sweeps (-2 to +20 dB in 1 dB steps) across multiple channel conditions (clean, AWGN, Rayleigh/Rician fading, frequency offset ±100/±500/±1000 Hz) with automated FER and WarpQ audio quality measurements.
-
-**Phase 3 Key Findings** (from 7,728 completed tests, **100% complete**):
-- **4FSK FER Floor**: 6.45% at high SNR (≥10 dB)
-- **8FSK FER Floor**: 6.92% at high SNR (≥10 dB)
-- **Overall Pass Rate**: 81.4% (6,292/7,728 tests passed)
-- **Mean WarpQ**: 4.83 (excellent audio quality)
-- **Text Messaging Overhead**: Negligible (<0.14% FER difference, no WarpQ impact)
-- **Complete Analysis**: Available in `test-results-files/final_analysis/`:
-  - `8fsk_complete.json` - Complete 8FSK performance (3,864 tests)
-  - `voice_vs_voice_text.json` - Text messaging overhead analysis
-  - `phase_comparison.json` - Evolution across test phases
-  - `plots/` - Performance curves and visualizations
-
-**Simulation Results:**
-- **SNR Advantage**: Approximately **6 dB SNR advantage over M17** (specification: +5 dB waterfall) and **6-8 dB advantage over DMR** (measured ~7 dB requirement)
-- **Audio Quality**: While FreeDV 700D achieves slightly better simulated SNR performance (-2 to -3 dB), gr-sleipnir delivers **8× higher audio bitrate** (6000 bps vs 700 bps) with natural speech quality via Opus codec
-- **Unique Combination**: gr-sleipnir combines competitive SNR performance with modern Opus codec, ChaCha20-Poly1305 encryption, ECDSA authentication, and 100% open-source implementation including all cryptographic components - a unique combination not found in any other amateur digital voice protocol
-
-**Methods:**
-
-**GNU Radio Version and Configuration:**
-- **Platform**: GNU Radio 3.10 simulation environment
-- **Python Version**: Python 3.x
-- **Sample Rates**: RF sample rate 48 kHz, audio sample rate 8 kHz
-- **Simulation Mode**: File-based I/Q processing (no real-time constraints)
-- **Test Framework**: Functional unit tests that verify actual code behavior
-
-**Channel Model Implementations:**
-- **Ideal/Clean Channel**: No impairments, perfect synchronization
-- **AWGN (Additive White Gaussian Noise)**: Standard Gaussian noise model with configurable SNR
-- **Rayleigh Fading**: Mobile non-line-of-sight (NLOS) propagation model simulating multipath effects
-- **Rician Fading**: Mobile line-of-sight (LOS) propagation model with dominant path plus multipath
-- **Frequency Offset**: Simulated oscillator drift at ±100 Hz, ±500 Hz, and ±1000 Hz offsets
-- **Channel Models**: Implemented using GNU Radio's `gr-analog` channel models
-
-**Test Framework:**
-- **Functional Unit Tests**: Tests that verify actual encoding, decoding, and cryptographic operations
-- **Test Scripts**: `tests/run_all_functionality_tests.sh` - Runs all functional tests
-- **Key Test Suites**:
-  - `test_critical_functionality.py` - Tests for critical bugs (passthrough, thresholding, etc.)
-  - `test_ldpc_functionality.py` - LDPC encoding/decoding verification
-  - `test_crypto_functionality.py` - Cryptographic operations verification
-  - `test_actual_code_exercise.py` - Meta-test to verify tests exercise code
-- **Test Features**: Direct verification of encoding/decoding, cryptographic operations, and error correction
-- **Metrics Collection**: Automated FER, BER, WarpQ score calculation, and pass/fail determination
-
-**Statistical Analysis Methodology:**
-- **SNR Sweeps**: Systematic testing from -2 dB to +20 dB in 1 dB steps (23 points)
-- **Sample Size**: Multiple test runs per configuration for statistical validity
-- **Performance Metrics**:
-  - Frame Error Rate (FER): Calculated as `frame_error_count / total_frames_received`
-  - Bit Error Rate (BER): Calculated from decoded bit errors (when available)
-  - WarpQ Score: Perceptual audio quality metric (0-5 scale) comparing decoded audio to reference
-- **Waterfall SNR Determination**: SNR point where FER drops below 1% or 5% threshold
-- **FER Floor Analysis**: High-SNR (≥10 dB) FER analysis to identify hard-decision decoder limitations
-
-**Limitations of Simulation Approach:**
-- **Idealized Channel Models**: Simulations use mathematical channel models that may not fully capture real-world propagation effects
-- **No Hardware Impairments**: Simulations assume perfect hardware (no phase noise, oscillator drift, ADC/DAC nonlinearities)
-- **No Interference**: Simulations do not model adjacent channel interference, co-channel interference, or external RFI
-- **Perfect Synchronization**: Initial synchronization is assumed perfect; real-world may have acquisition delays
-- **No Multipath Delay Spread**: Channel models may not fully capture complex multipath scenarios with significant delay spread
-- **Limited Doppler Modeling**: Fading models may not accurately represent high-speed mobile scenarios
-- **No Real-Time Constraints**: File-based processing eliminates real-time processing limitations and buffer management issues
-- **Audio Quality Assessment**: WarpQ scores are computed from file-based audio comparison; real-time perceptual quality may differ
-
-**Results:**
-
-**Important: All performance figures reported are from GNU Radio software simulations, not on-air measurements.**
-
-**Simulation Results Summary:**
-- **Total Test Scenarios**: 844 test runs completed (Phase 1: 12, Phase 2: 832, Phase 3: removed)
-- **Total Test Execution Time**: **3h 13m 35s** (Phase 1: 2m 47s, Phase 2: 3h 10m 48s)
-- **Overall Pass Rate**: 20.4% (172/844 tests passed)
-- **Note**: Phase 3 results removed. Phase 1 and Phase 2 re-run with updated thresholds (5% at 10+ dB) to match actual soft-decision decoder performance (4% FER floor observed)
-- **4FSK Waterfall SNR**: -1 dB (simulated, FER < 1% threshold)
-- **8FSK Waterfall SNR**: 0 to +1 dB (simulated, FER < 1% threshold)
-- **4FSK Operational SNR**: 0-1 dB (simulated, FER < 7% threshold for normal channels)
-- **8FSK Operational SNR**: 0-1 dB (simulated, FER < 7% threshold for normal channels)
-- **FER Floor**: 6.45% for 4FSK, 6.92% for 8FSK at high SNR (≥10 dB) due to hard-decision LDPC decoder limitation (Phase 3 complete data)
-- **Frequency Offset Impact**: ±1 kHz offset increases FER to ~13-14% (20% threshold acceptable)
-
-**Comparison to Published Specifications:**
-- **M17**: Comparison based on published M17 specification (+5 dB waterfall SNR). gr-sleipnir simulation shows approximately 6 dB advantage.
-- **DMR**: Comparison based on documented DMR SNR requirements (~7 dB for reliable operation). gr-sleipnir simulation shows 6-8 dB advantage.
-- **FreeDV**: Comparison based on published FreeDV mode specifications. FreeDV 700D achieves -2 to -3 dB waterfall (better SNR) but with much lower audio quality (0.7 kbps vs 6-8 kbps).
-- **D-STAR, Fusion, P25**: Comparisons based on estimated values from technical specifications; specific waterfall measurements not found in public literature.
-
-**Note**: Competitive comparisons are made against published specifications and documented requirements, not measured on-air data. Real-world performance of all systems (including gr-sleipnir) may vary from published specifications and simulation results.
-
-### Modulation Mode Recommendation
-
-**Recommendation: Use 8FSK as primary mode, 4FSK as fallback for extreme weak signal.**
-
-Based on comprehensive Phase 3 testing (**7,728 tests completed, 100% complete**), 8FSK demonstrates superior performance across all metrics compared to 4FSK. The following comparison table shows the performance difference:
-
-| Metric | 4FSK (rate 3/4) | 8FSK (rate 2/3) | Winner |
-|--------|-----------------|-----------------|--------|
-| Waterfall SNR | -1 dB | 0 to +1 dB | 4FSK (barely) |
-| FER at 0 dB | 8.19% | 5.96% | 8FSK |
-| FER at +10 dB | 6.98% | 4.34% | 8FSK |
-| FER floor (+20 dB) | 6.31% | 4.17% | 8FSK |
-| Audio bitrate | 6000 bps | 8000 bps | 8FSK |
-| Audio quality | Good | Excellent | 8FSK |
-| Pass rate | 74.5% | 95.0% | 8FSK |
-
-**Key Findings:**
-- 8FSK achieves **28% lower FER** across all SNR ranges (4.73% vs 6.59% mean)
-- 8FSK has **27.5% higher pass rate** (95.0% vs 74.5%)
-- 8FSK provides **better audio quality** (WarpQ 4.87 vs 4.80)
-- 8FSK wins at **100% of tested SNR points** (23/23 from -2 to +20 dB)
-- 4FSK has a slight advantage only at very low SNR (<0 dB) for waterfall threshold
-
-**When to Use Each Mode:**
-- **8FSK (Recommended)**: Use for normal operation, provides superior performance and audio quality
-- **4FSK (Fallback)**: Use only when signal is extremely weak (<-1 dB SNR) and maximum sensitivity is required
-
-### Performance / waterfall material
-
-Older waterfall and FER comparison plots lived alongside the GNU Radio 3 tree; they were not carried forward with this repository layout. Treat performance claims in historical sections below as **context** unless reproduced with your own measurement scripts.
+**Eight-carrier QPSK.** The project name refers to eight legs. An earlier design described 8 parallel QPSK carriers at 900 baud per carrier, 1300 Hz spacing, RRC pulse shaping, and diversity combining. The GNU Radio 4 headers in this tree contain no 8-carrier modulator. `python/sleipnir/qpsk_8carrier_tx.py` still documents 8 carriers, and its `work` method sends every symbol through a single QPSK chain. Current results use one QPSK stream.
 
 ## Requirements
 
@@ -618,9 +397,13 @@ gr-sleipnir/
 │           ├── TextMessageParser.hpp
 │           ├── SleipnirTxHier.hpp
 │           ├── SleipnirRxHier.hpp
+│           ├── LdpcEncoder.hpp
+│           ├── LdpcDecoder.hpp
 │           └── detail/
 │               ├── SleipnirFrameFormat.hpp
-│               └── TextFrameFormat.hpp
+│               ├── TextFrameFormat.hpp
+│               ├── LdpcCodec.hpp
+│               └── LdpcSuperframe.hpp
 ├── python/
 │   └── sleipnir/                  # PDU + text helpers (offline / tooling)
 ├── test/
@@ -637,7 +420,7 @@ gr-sleipnir/
 ├── examples/                      # GR3-era .grc material (legacy)
 ├── tests/                         # Python-based validation scripts (outside CMake `test/`)
 ├── grc/                           # Legacy GNU Radio Companion blocks (GR 3.x)
-└── ldpc_matrices/                 # LDPC matrices (legacy artefacts)
+└── ldpc_matrices/                 # LDPC alist matrices used by GR4 and Python
 
 Note: External **gr-opus** (GNU Radio 4 build): https://github.com/Supermagnum/gr-opus
 ```
@@ -681,95 +464,106 @@ Older **`pytest`** scripts and **`tests/run_all_functionality_tests.sh`** target
 
 ### ITU VHF results
 
-`tests/test_itu_vhf_channel.py` writes `tests/itu_vhf_results/results.csv` and a summary table in `tests/itu_vhf_results/SUMMARY.md`. The chain is Opus encode, Python superframe assemble, a QPSK symbol channel, Python superframe parse, then Opus decode. Column meanings, units, and the FER under 5 percent target are in [Reading the test results](#reading-the-test-results).
+`tests/test_itu_vhf_channel.py --ldpc` writes the coded 3-seed sweep to `tests/itu_vhf_results/coded_3seed/`. Per-seed rows are in `results.csv` / `results.json`. Means and spread are in `results_mean.csv` / `results_mean.json`. The summary is `SUMMARY.md`. `--no-ldpc` runs the uncoded chain. The chain is Opus encode, 48-byte frame assemble with CRC-16, LDPC encode, one QPSK symbol channel, QPSK LLRs, soft LDPC decode, parse, then Opus decode. Column meanings, units, and the FER under 5 percent target are in [Reading the test results](#reading-the-test-results).
 
-The 15 dB rows from the current `results.csv` (maximum SNR in the default sweep) are:
+The 15 dB rows from `results_mean.csv` (maximum SNR in the default sweep) are:
 
-| Scenario | SNR (dB) | FER | PESQ | STOI | audio_snr_vs_ref_db |
-|----------|----------|-----|------|------|-------------|
-| urban_stationary | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| urban_stationary_cfo_+100Hz | 15 | 0.0036 | 3.4386 | 0.8901 | 3.97 |
-| urban_stationary_cfo_-100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| urban_stationary_cfo_+500Hz | 15 | 0.0036 | 3.4425 | 0.8878 | 4.13 |
-| urban_stationary_cfo_-500Hz | 15 | 0.0109 | 2.8611 | 0.8787 | -0.93 |
-| urban_stationary_cfo_+1000Hz | 15 | 0.0000 | 3.3199 | 0.9304 | 3.55 |
-| urban_stationary_cfo_-1000Hz | 15 | 0.0036 | 2.4697 | 0.8342 | -0.35 |
-| walking_city | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| walking_city_cfo_+100Hz | 15 | 0.0255 | 2.1240 | 0.8544 | 0.06 |
-| walking_city_cfo_-100Hz | 15 | 0.0218 | 2.5205 | 0.8901 | 2.46 |
-| walking_city_cfo_+500Hz | 15 | 0.0218 | 2.4625 | 0.8528 | 5.43 |
-| walking_city_cfo_-500Hz | 15 | 0.0036 | 3.4767 | 0.8957 | 6.65 |
-| walking_city_cfo_+1000Hz | 15 | 0.0327 | 2.2646 | 0.8889 | 3.89 |
-| walking_city_cfo_-1000Hz | 15 | 0.0145 | 2.7966 | 0.8903 | 2.38 |
-| vehicle_50kmh | 15 | 0.0691 | 1.8478 | 0.7863 | 0.03 |
-| vehicle_50kmh_cfo_+100Hz | 15 | 0.0618 | 1.6556 | 0.5834 | -5.30 |
-| vehicle_50kmh_cfo_-100Hz | 15 | 0.0545 | 1.5503 | 0.6463 | -1.40 |
-| vehicle_50kmh_cfo_+500Hz | 15 | 0.0909 | 1.3375 | 0.5307 | -6.53 |
-| vehicle_50kmh_cfo_-500Hz | 15 | 0.0327 | 2.2962 | 0.8448 | -1.10 |
-| vehicle_50kmh_cfo_+1000Hz | 15 | 0.1236 | 1.5593 | 0.6556 | -0.94 |
-| vehicle_50kmh_cfo_-1000Hz | 15 | 0.0218 | 1.7636 | 0.7970 | -0.96 |
-| vehicle_120kmh | 15 | 0.0509 | 1.4797 | 0.7205 | -3.09 |
-| vehicle_120kmh_cfo_+100Hz | 15 | 0.0945 | 1.4144 | 0.6573 | -0.61 |
-| vehicle_120kmh_cfo_-100Hz | 15 | 0.0509 | 1.5018 | 0.6145 | -6.11 |
-| vehicle_120kmh_cfo_+500Hz | 15 | 0.0764 | 1.4108 | 0.6824 | -5.20 |
-| vehicle_120kmh_cfo_-500Hz | 15 | 0.1236 | 1.3106 | 0.5481 | -3.85 |
-| vehicle_120kmh_cfo_+1000Hz | 15 | 0.0727 | 1.5582 | 0.7583 | -2.24 |
-| vehicle_120kmh_cfo_-1000Hz | 15 | 0.0982 | 1.5356 | 0.7337 | -2.98 |
-| rural_open | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| rural_open_cfo_+100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| rural_open_cfo_-100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| rural_open_cfo_+500Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| rural_open_cfo_-500Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| rural_open_cfo_+1000Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| rural_open_cfo_-1000Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| to_repeater | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| to_repeater_cfo_+100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| to_repeater_cfo_-100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| to_repeater_cfo_+500Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| to_repeater_cfo_-500Hz | 15 | 0.0036 | 3.5231 | 0.9533 | 7.71 |
-| to_repeater_cfo_+1000Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
-| to_repeater_cfo_-1000Hz | 15 | 0.0000 | 3.5645 | 0.9554 | 8.16 |
+| Scenario | SNR (dB) | FER mean+/-std | BER before LDPC mean+/-std | BER after LDPC mean+/-std | PESQ mean+/-std | STOI mean+/-std |
+|----------|----------|----------------|----------------------------|---------------------------|-----------------|-----------------|
+| rural_open | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| rural_open_cfo_+1000Hz | 15 | 0.0000+/-0.0000 | 0.000002+/-0.000003 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| rural_open_cfo_+100Hz | 15 | 0.0024+/-0.0042 | 0.000067+/-0.000117 | 0.000009+/-0.000016 | 3.4787+/-0.2093 | 0.9521+/-0.0061 |
+| rural_open_cfo_+500Hz | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| rural_open_cfo_-1000Hz | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| rural_open_cfo_-100Hz | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| rural_open_cfo_-500Hz | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater_cfo_+1000Hz | 15 | 0.0000+/-0.0000 | 0.000002+/-0.000003 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater_cfo_+100Hz | 15 | 0.0000+/-0.0000 | 0.000002+/-0.000003 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater_cfo_+500Hz | 15 | 0.0000+/-0.0000 | 0.000002+/-0.000003 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater_cfo_-1000Hz | 15 | 0.0000+/-0.0000 | 0.000051+/-0.000088 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater_cfo_-100Hz | 15 | 0.0000+/-0.0000 | 0.000009+/-0.000008 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater_cfo_-500Hz | 15 | 0.0000+/-0.0000 | 0.000076+/-0.000131 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| urban_stationary | 15 | 0.0133+/-0.0117 | 0.002294+/-0.002127 | 0.001802+/-0.001635 | 3.1897+/-0.4238 | 0.9432+/-0.0157 |
+| urban_stationary_cfo_+1000Hz | 15 | 0.0170+/-0.0151 | 0.001551+/-0.001590 | 0.000903+/-0.001095 | 3.0203+/-0.5161 | 0.9297+/-0.0242 |
+| urban_stationary_cfo_+100Hz | 15 | 0.0145+/-0.0126 | 0.001267+/-0.001096 | 0.000660+/-0.000879 | 3.4042+/-0.3383 | 0.9479+/-0.0134 |
+| urban_stationary_cfo_+500Hz | 15 | 0.0085+/-0.0147 | 0.001242+/-0.001971 | 0.000887+/-0.001536 | 3.4238+/-0.3044 | 0.9474+/-0.0143 |
+| urban_stationary_cfo_-1000Hz | 15 | 0.0243+/-0.0237 | 0.003819+/-0.005611 | 0.003226+/-0.005441 | 3.3088+/-0.2538 | 0.9363+/-0.0195 |
+| urban_stationary_cfo_-100Hz | 15 | 0.0145+/-0.0252 | 0.002963+/-0.005040 | 0.002446+/-0.004237 | 3.3205+/-0.4832 | 0.9347+/-0.0361 |
+| urban_stationary_cfo_-500Hz | 15 | 0.0085+/-0.0147 | 0.001345+/-0.002275 | 0.000915+/-0.001585 | 3.5646+/-0.0605 | 0.9544+/-0.0020 |
+| vehicle_120kmh | 15 | 0.1224+/-0.0283 | 0.023432+/-0.007937 | 0.017108+/-0.006677 | 2.0181+/-0.3280 | 0.8689+/-0.0349 |
+| vehicle_120kmh_cfo_+1000Hz | 15 | 0.1152+/-0.0021 | 0.028045+/-0.003157 | 0.022058+/-0.002506 | 2.0826+/-0.1886 | 0.8643+/-0.0227 |
+| vehicle_120kmh_cfo_+100Hz | 15 | 0.1042+/-0.0180 | 0.025173+/-0.008216 | 0.018210+/-0.006669 | 2.2109+/-0.2381 | 0.8891+/-0.0269 |
+| vehicle_120kmh_cfo_+500Hz | 15 | 0.1224+/-0.0111 | 0.026080+/-0.008279 | 0.019745+/-0.005981 | 2.2252+/-0.1534 | 0.8941+/-0.0080 |
+| vehicle_120kmh_cfo_-1000Hz | 15 | 0.1455+/-0.0221 | 0.029421+/-0.008180 | 0.021844+/-0.006859 | 1.8476+/-0.2635 | 0.8295+/-0.0364 |
+| vehicle_120kmh_cfo_-100Hz | 15 | 0.1115+/-0.0055 | 0.026393+/-0.003992 | 0.020682+/-0.004148 | 2.2376+/-0.4685 | 0.8732+/-0.0198 |
+| vehicle_120kmh_cfo_-500Hz | 15 | 0.1224+/-0.0509 | 0.024341+/-0.010694 | 0.018857+/-0.009550 | 1.9822+/-0.3406 | 0.8384+/-0.0591 |
+| vehicle_50kmh | 15 | 0.1042+/-0.0291 | 0.017292+/-0.006820 | 0.013706+/-0.005208 | 2.3742+/-0.2550 | 0.8882+/-0.0275 |
+| vehicle_50kmh_cfo_+1000Hz | 15 | 0.0958+/-0.0374 | 0.021469+/-0.009069 | 0.017598+/-0.007579 | 2.2501+/-0.4695 | 0.8701+/-0.0540 |
+| vehicle_50kmh_cfo_+100Hz | 15 | 0.1188+/-0.0303 | 0.022450+/-0.013562 | 0.017566+/-0.012199 | 2.0679+/-0.3406 | 0.8633+/-0.0498 |
+| vehicle_50kmh_cfo_+500Hz | 15 | 0.1055+/-0.0254 | 0.016536+/-0.008434 | 0.012191+/-0.007323 | 2.1612+/-0.1584 | 0.8706+/-0.0150 |
+| vehicle_50kmh_cfo_-1000Hz | 15 | 0.0958+/-0.0213 | 0.017837+/-0.000938 | 0.014242+/-0.001389 | 2.3606+/-0.3509 | 0.8739+/-0.0565 |
+| vehicle_50kmh_cfo_-100Hz | 15 | 0.0655+/-0.0364 | 0.009577+/-0.005584 | 0.007099+/-0.004691 | 2.5599+/-0.2636 | 0.8945+/-0.0282 |
+| vehicle_50kmh_cfo_-500Hz | 15 | 0.0715+/-0.0236 | 0.010387+/-0.002874 | 0.007342+/-0.003163 | 2.4844+/-0.3938 | 0.8997+/-0.0218 |
+| walking_city | 15 | 0.0303+/-0.0263 | 0.003946+/-0.004215 | 0.002813+/-0.003290 | 3.0020+/-0.5680 | 0.9199+/-0.0435 |
+| walking_city_cfo_+1000Hz | 15 | 0.0364+/-0.0227 | 0.006429+/-0.005493 | 0.005152+/-0.004981 | 3.1013+/-0.1756 | 0.9316+/-0.0173 |
+| walking_city_cfo_+100Hz | 15 | 0.0412+/-0.0373 | 0.004884+/-0.004105 | 0.003589+/-0.003137 | 2.9555+/-0.6082 | 0.9192+/-0.0364 |
+| walking_city_cfo_+500Hz | 15 | 0.0230+/-0.0151 | 0.003426+/-0.002582 | 0.002547+/-0.002273 | 3.1718+/-0.3499 | 0.9377+/-0.0151 |
+| walking_city_cfo_-1000Hz | 15 | 0.0485+/-0.0179 | 0.007818+/-0.001926 | 0.006199+/-0.002183 | 2.7993+/-0.2044 | 0.9089+/-0.0073 |
+| walking_city_cfo_-100Hz | 15 | 0.0279+/-0.0242 | 0.005387+/-0.006940 | 0.004404+/-0.006120 | 3.0565+/-0.3113 | 0.9319+/-0.0196 |
+| walking_city_cfo_-500Hz | 15 | 0.0315+/-0.0422 | 0.005886+/-0.009523 | 0.004561+/-0.007826 | 3.0979+/-0.4166 | 0.9279+/-0.0294 |
 
 How to read each column: [Reading the test results](#reading-the-test-results).
 
 ### Reading the test results
 
-This section describes the numbers printed by `tests/test_itu_vhf_channel.py` and stored in `tests/itu_vhf_results/`. Definitions follow that script and the Python helpers it imports. The GNU Radio 4 C++ blocks assemble and parse the same 49-byte voice frames, but they are not the path that produced these tables.
+This section describes the numbers printed by `tests/test_itu_vhf_channel.py` and stored in `tests/itu_vhf_results/coded_3seed/`. Definitions follow that script and the Python helpers it imports. The GNU Radio 4 C++ blocks assemble and parse the same 48-byte voice frames. The tables below were produced by the Python ITU path.
 
-The default reference is `tests/itu_speech_ref.wav` (LJ Speech clip LJ001-0001, resampled to 48 kHz mono). The sweep uses 10 seconds, trimmed to whole 40 ms Opus frames (`tests/test_itu_vhf_channel.py:24-27`, `:90`, `:692-699`, `:839`).
+The default reference is `tests/itu_speech_ref.wav` (LJ Speech clip LJ001-0001, resampled to 48 kHz mono). The sweep uses 10 seconds, trimmed to whole 40 ms Opus frames (`tests/test_itu_vhf_channel.py:17-20`, `:811-817`, `:1192`). The run log reports 9.6 s at 48 kHz after that trim.
+
+Each scenario / SNR / offset row is run with 3 seeds (`N_SEEDS = 3`). Reported means use the sample standard deviation across those seeds, plus min and max in `results_mean.csv`.
 
 #### SNR
 
-**Unit:** decibels (dB). **Sweep in this test:** -5 dB to +15 dB in 1 dB steps (`tests/test_itu_vhf_channel.py:17`, `:836-837`).
+**Unit:** decibels (dB). **Sweep in this test:** -5 dB to +15 dB in 1 dB steps (`tests/test_itu_vhf_channel.py:17`, `:1189-1190`).
 
-SNR here is the **requested symbol SNR** applied to the QPSK symbol stream. Each complex sample in `apply_itu_symbol_channel` is one QPSK symbol (`tests/test_itu_vhf_channel.py:257-265`, `:532-536`). The channel sample rate passed in is `CHANNEL_SYMBOL_RATE_HZ = 48000` (`tests/test_itu_vhf_channel.py:88`, `:533-535`). That 48 kHz figure is the rate used for Doppler and frequency-offset time bases. Noise is added per symbol after the faded stream is scaled to unit mean power. The formula does not convert that figure into an NFM channel-bandwidth SNR.
+SNR here is the **requested Es/N0** applied to the QPSK symbol stream. Each complex sample in `apply_itu_symbol_channel` is one QPSK symbol (`tests/test_itu_vhf_channel.py:270-322`, `:600-603`). The channel sample rate passed in is `CHANNEL_SYMBOL_RATE_HZ = 48000` (`tests/test_itu_vhf_channel.py:101`, `:601`). That 48 kHz figure is the rate used for Doppler and frequency-offset time bases. Noise is added per symbol after the faded stream is scaled to unit mean power. The formula does not convert that figure into an NFM channel-bandwidth SNR.
 
-After fading, the script scales the faded symbols so their mean power is 1 (`tests/test_itu_vhf_channel.py:291-293`). It then adds complex Gaussian noise with total power `1 / 10^(snr_db/10)`, split equally between I and Q (`tests/test_itu_vhf_channel.py:299-304`). Because the symbols already have unit mean power, requested SNR is Es/N0 on that symbol stream. The helper argument is named `digital_ebno_db` (`tests/test_itu_vhf_channel.py:492`), but the value passed from the sweep is the CLI `snr_db` with no extra 3 dB Eb-to-Es conversion for QPSK (`tests/test_itu_vhf_channel.py:740-744`).
+After fading, the script scales the faded symbols so their mean power is 1 (`tests/test_itu_vhf_channel.py:308-310`). It then adds complex Gaussian noise with total power `1 / 10^(snr_db/10)`, split equally between I and Q (`tests/test_itu_vhf_channel.py:316-320`). Because the symbols already have unit mean power, requested SNR is Es/N0 on that symbol stream. The helper argument is named `digital_ebno_db`, but the value passed from the sweep is the CLI `snr_db` with no extra 3 dB Eb-to-Es conversion for QPSK (`tests/test_itu_vhf_channel.py:601-602`).
 
 Higher requested SNR means less added noise and, in general, lower FER. A high requested SNR can still give a high FER when fading or a large frequency offset dominates.
 
 #### FER
 
-**Unit:** fraction, also readable as a percent. **Range:** 0 to 1. **Good:** below 0.05 (5 percent). **Bad:** 0.05 or higher. The summary table reports the lowest SNR at which FER is strictly less than 0.05 (`tests/test_itu_vhf_channel.py:811`).
+**Unit:** fraction, also readable as a percent. **Range:** 0 to 1. **Good:** below 0.05 (5 percent). **Bad:** 0.05 or higher. The summary table reports the lowest SNR at which **mean** FER is strictly less than 0.05 (`tests/test_itu_vhf_channel.py:1111-1114`).
 
-One **frame** in this measurement is one 49-byte slice of the recovered superframe. The ITU chain sets `sync_frame_interval=1`, so each superframe is a 49-byte sync frame plus 24 voice frames (`tests/test_itu_vhf_channel.py:82`, `:481`). For the current 9.64 s clip the parser counts 275 frames (11 superframes times 25).
+One **frame** in this measurement is one 48-byte slice of the recovered superframe. The ITU chain sets `sync_frame_interval=1`, so each superframe is a 48-byte sync frame plus 24 voice frames (`tests/test_itu_vhf_channel.py:97`, `:531`). For the current 9.6 s clip the parser counts 275 frames (11 superframes times 25).
 
-FER comes from the Python `SuperframeParser` (`tests/test_itu_vhf_channel.py:21`, `:539`, `:572-574`):
+FER comes from the Python `SuperframeParser` after optional LDPC decode (`python/sleipnir/superframe_parser.py:44-46`, `:90-108`):
 
-- A sync frame (exact 8-byte pattern `0xDEADBEEFCAFEBABE`) increments `total_frames_received` and is not an error (`python/sleipnir/superframe_parser.py:73-77`).
-- Any other 49-byte frame increments `total_frames_received`. If byte 0 is not the voice type `0x00`, `frame_error_count` increments (`python/sleipnir/superframe_parser.py:79-83`).
-- FER is `frame_error_count / total_frames_received`, or 1.0 if no frames were counted (`tests/test_itu_vhf_channel.py:572-574`). The printed value is rounded to four decimals (`tests/test_itu_vhf_channel.py:576`).
-- If the recovered PDU length is not a multiple of 49, the Python parser returns without counting those bytes (`python/sleipnir/superframe_parser.py:52-63`). The ITU chain recovers exactly `len(assembled)` bytes, so that early return stays unused on a complete superframe.
+- A sync frame (pattern `0xDEADBEEFCAFEBABE`) with a valid CRC increments `total_frames_received` and is not an error.
+- Any other 48-byte frame increments `total_frames_received`. The frame is lost if CRC-16 fails, the type byte is not voice `0x00`, or an optional payload compare does not match.
+- LDPC decode failure is presented as an invalid frame by `decode_superframe_llrs` (`python/sleipnir/superframe_ldpc.py:115-117`).
+- FER is `frame_error_count / total_frames_received`.
+- If the recovered PDU length is not a multiple of 48, the Python parser returns without counting those bytes (`python/sleipnir/superframe_parser.py:65-76`).
 
-FER of 0 means every counted frame was either a recognised sync frame or a voice frame whose type byte survived. FER of 0.0036 is one error in 275 frames.
+FER of 0 means every counted frame was either a recognised sync frame or a voice frame whose CRC and type byte survived. FER of 0.0036 is one error in 275 frames.
 
-The C++ `SuperframeParser` uses a related but different rule: it can accept a sync word within Hamming distance 6, can realign after losses, and with `require_signatures=true` it rejects unsigned or badly signed traffic (`include/gnuradio-4.0/sleipnir/SuperframeParser.hpp:53`, `:184-239`; `include/gnuradio-4.0/sleipnir/detail/FrameSync.hpp:16-17`). Those C++ counters are not the FER in the ITU tables.
+The C++ `SuperframeParser` uses a related but different rule: it can accept a sync word within Hamming distance 6, can realign after losses, and with `require_signatures=true` it rejects unsigned or badly signed traffic (`include/gnuradio-4.0/sleipnir/SuperframeParser.hpp:53`, `:185-239`; `include/gnuradio-4.0/sleipnir/detail/FrameSync.hpp:16-17`). Those C++ counters are not the FER in the ITU tables.
+
+#### BER before LDPC and BER after LDPC
+
+**BER before LDPC** is the hard-sliced QPSK bit error rate on the coded air bytes, before soft decode.
+
+**BER after LDPC** is the bit error rate on recovered 48-byte information frames after soft decode (`tests/test_itu_vhf_channel.py:610-629`).
+
+When FER is 0, BER after LDPC is 0. BER before LDPC can still be slightly above 0 if the decoder corrected the channel bits.
 
 #### PESQ
 
-**Unit:** MOS-LQO score from ITU-T P.862. **Typical range:** about 1.0 to 4.5. Higher is better. A perfect copy of the reference on this clip scores 4.5486 with the same `compute_pesq` path.
+**Unit:** MOS-LQO score from ITU-T P.862. **Typical range:** about 1.0 to 4.5. Higher is better.
 
-The test uses **narrowband** PESQ. `compute_pesq` resamples both waveforms to 8000 Hz and calls `pesq(..., "nb")` (`tests/test_itu_vhf_channel.py:611-627`). Alignment of the decoded audio happens first, up to 480 samples at the working sample rate (`tests/test_itu_vhf_channel.py:596-608`, `:746-747`).
+The test uses **narrowband** PESQ. `compute_pesq` resamples both waveforms to 8000 Hz and calls `pesq(..., "nb")` (`tests/test_itu_vhf_channel.py:723-740`). Alignment of the decoded audio happens first, up to 480 samples at the working sample rate (`tests/test_itu_vhf_channel.py:708-720`).
 
 PESQ compares decoded speech with the original WAV, so it includes Opus coding loss even when FER is 0. On the current speech clip, encode-then-decode with the same `LibOpus` settings as the test, with no channel, gives PESQ **3.5995**. That measured value is the ceiling for these tables: several 15 dB rows with FER 0.0000 also report PESQ 3.5995. Scores well below 3.6 usually mean frame loss, concealment, or leftover demodulation errors.
 
@@ -777,7 +571,7 @@ PESQ compares decoded speech with the original WAV, so it includes Opus coding l
 
 **Unit:** dimensionless. **Range:** 0 to 1. Higher means the decoded speech envelope is closer to the reference. STOI is an intelligibility proxy.
 
-`compute_stoi` runs `pystoi` with `extended=False` at the working sample rate (48 kHz after resampling) on the delay-aligned pair (`tests/test_itu_vhf_channel.py:631-643`, `:746-748`). Codec-only STOI on the current clip is **0.9556**, which matches the FER 0 rows at 15 dB. After 7800 bit/s Opus the expected ceiling on this clip is that 0.9556 figure. Values near 0.5 indicate badly damaged speech.
+`compute_stoi` runs `pystoi` with `extended=False` at the working sample rate (48 kHz after resampling) on the delay-aligned pair (`tests/test_itu_vhf_channel.py:743-755`). Codec-only STOI on the current clip is **0.9556**, which matches the FER 0 rows at 15 dB.
 
 #### audio_snr_vs_ref_db
 
@@ -785,58 +579,39 @@ PESQ compares decoded speech with the original WAV, so it includes Opus coding l
 
 After `align_decoded`, `compute_snr_actual` treats the reference WAV as the signal and `reference - decoded` as noise: `10 * log10(mean(ref^2) / mean((ref-decoded)^2))`. If the residual is numerically zero the function returns 99. If the reference has no power it returns 0.
 
-`audio_snr_vs_ref_db` can differ from the requested SNR because:
-
-- Requested SNR is symbol SNR on QPSK symbols. `audio_snr_vs_ref_db` is a waveform SNR of decoded audio versus the original WAV.
-- Opus is lossy. Codec-only `audio_snr_vs_ref_db` on the current clip is **8.16 dB**, which is what the FER 0 rows at 15 dB report.
-- Frame errors trigger Opus packet-loss concealment, which further lowers `audio_snr_vs_ref_db`.
-- `align_decoded` may shift the decoded audio by up to 480 samples before the measurement.
-
-A negative `audio_snr_vs_ref_db` means the residual is larger than the reference power. That can happen with PLC audio that is poorly correlated with the speech clip, even when the requested channel SNR is +15 dB.
+`audio_snr_vs_ref_db` can differ from the requested SNR because requested SNR is symbol Es/N0 on QPSK symbols, Opus is lossy, and frame errors trigger PLC. Codec-only `audio_snr_vs_ref_db` on the current clip is **8.16 dB**, which is what the FER 0 rows at 15 dB report.
 
 #### channel_es_n0_db
 
 **Unit:** decibels (dB). `channel_es_n0_db` is the measured Es/N0 on the received QPSK symbols.
 
-The ITU channel returns both the noisy received symbols and the noiseless faded, power-normalised, CFO-rotated symbols. Es/N0 is `10 * log10(sum(|noiseless|^2) / sum(|noisy - noiseless|^2))` over the clip. Finite-sample noise makes this differ from the requested SNR. The column is not a copy of the requested SNR.
+The ITU channel returns both the noisy received symbols and the noiseless faded, power-normalised, CFO-rotated symbols. Es/N0 is `10 * log10(sum(|noiseless|^2) / sum(|noisy - noiseless|^2))` over the clip. Finite-sample noise makes this differ from the requested SNR.
 
 #### Worked example (15 dB table)
 
-Read the `urban_stationary` row at 15 dB with 0 Hz offset as follows: at a requested QPSK symbol SNR of 15 dB on the urban stationary Rayleigh model, none of the 275 counted frames failed (FER 0.0000), narrowband PESQ was 3.5995 and STOI was 0.9556, both equal to codec-only scores on this clip, and `audio_snr_vs_ref_db` versus the original WAV was 8.16 dB.
+Read the `rural_open` row at 15 dB with 0 Hz offset as follows: at a requested QPSK Es/N0 of 15 dB on the rural Rician model, mean FER across 3 seeds is 0.0000, BER before LDPC and BER after LDPC are 0, narrowband PESQ is 3.5995 and STOI is 0.9556, both equal to codec-only scores on this clip.
 
 #### Other terms used in this README
 
-**QPSK.** Quadrature phase-shift keying carries two bits per complex symbol. The ITU test maps assembled bytes with `bytes_to_qpsk`: even bits set I to +1 or -1, odd bits set Q, then the pair is scaled by `1/sqrt(2)` (`tests/test_itu_vhf_channel.py:307-313`). Recovery is a hard slice: I or Q below 0 becomes bit 1 (`tests/test_itu_vhf_channel.py:316-321`). There is one symbol stream. The ITU test does not split bits across carriers.
+**QPSK.** Quadrature phase-shift keying carries two bits per complex symbol. The ITU test maps assembled or LDPC-coded bytes with `bytes_to_qpsk`: even bits set I to +1 or -1, odd bits set Q, then the pair is scaled by `1/sqrt(2)` (`tests/test_itu_vhf_channel.py:343-349`). Recovery for BER before LDPC is a hard slice (`tests/test_itu_vhf_channel.py:352-357`). Soft decode uses `qpsk_symbols_to_llrs`. There is one symbol stream.
 
-**Eight carriers.** Earlier sections of this README describe eight parallel QPSK carriers spaced 1300 Hz apart. The GNU Radio 4 headers in this tree contain no 8-carrier modulator or demodulator. The Python block `python/sleipnir/qpsk_8carrier_tx.py` still documents 8 carriers and 900 baud, and its `work` method sends every symbol through a single QPSK chain (`python/sleipnir/qpsk_8carrier_tx.py:79-80`, `:111-144`). The ITU results in this README are from the single QPSK symbol channel above.
+**LDPC.** Voice frames use `ldpc_matrices/ldpc_voice_576_384.alist` (n=576, k=384, rate 2/3). Signed auth uses `ldpc_auth_1536_512.alist` (n=1536, k=512, rate 1/3). RX converts equalised QPSK symbols to LLRs and runs soft-decision sum-product with max 20 iterations. GR4 `SleipnirTxHier` / `SleipnirRxHier` encode and decode the same matrices (`include/gnuradio-4.0/sleipnir/SleipnirTxHier.hpp:32-35`, `:122-123`; `include/gnuradio-4.0/sleipnir/SleipnirRxHier.hpp:53`, `:130-138`). `--no-ldpc` skips encode and decode.
 
-**Baud.** Baud is symbols per second. This README's RF description uses 900 baud per carrier. The ITU channel clock is 48000 symbols per second (`tests/test_itu_vhf_channel.py:88`). Those two rates describe different, currently unimplemented-together, paths.
+**Rayleigh fading.** Each delayed tap is multiplied by a complex Jakes fade with no line-of-sight term. Scenarios `urban_stationary`, `walking_city`, `vehicle_50kmh`, and `vehicle_120kmh` use this model.
 
-**LDPC (soft versus hard decision).** Low-density parity-check coding adds redundancy so a decoder can repair bit errors. Soft-decision decoding uses confidence values (LLRs). Hard-decision decoding uses only 0/1 bits. `python/sleipnir/ldpc_utils.py` contains a soft decoder (`ldpc_decode_soft`) and matrices live under `ldpc_matrices/`. The GNU Radio 4 assembler, parser, and Tx/Rx hier blocks exchange already-framed bytes. Their port names still say `ldpc_decoded_in`, but those headers contain no LDPC encode or decode. The ITU test hard-slices QPSK and does not run LDPC.
+**Rician fading.** A steady line-of-sight phasor is added to the Jakes scatter. `rural_open` uses K = 4 dB and `to_repeater` uses K = 6 dB.
 
-**Interleaving.** An interleaver spreads neighbouring bits so a burst of channel errors is less likely to land in one codeword. `python/sleipnir/bit_interleaver.py` describes round-robin distribution across 8 carriers. The ITU test and the GR4 PDU path do not interleave.
+**Frequency offset.** A constant carrier error in hertz, applied after fading and before noise. Default offsets are 0, +/-100, +/-500, and +/-1000 Hz (`tests/test_itu_vhf_channel.py:98`). The receiver estimates offset from the known sync word over -1200 to +1200 Hz (`tests/test_itu_vhf_channel.py:388`).
 
-**Rayleigh fading.** Each delayed tap is multiplied by a complex Jakes fade with no line-of-sight term (`tests/test_itu_vhf_channel.py:234-244`, `:278`). Amplitude wanders, including deep fades. Scenarios `urban_stationary`, `walking_city`, `vehicle_50kmh`, and `vehicle_120kmh` use this model (`tests/test_itu_vhf_channel.py:218-226`).
+**Opus.** Both the ITU `LibOpus` wrapper and GR4 `OpusVoiceCodec.hpp` use 48 kHz mono, 40 ms frames (1920 samples), VOIP application, CBR, and 7800 bit/s (`tests/test_itu_vhf_channel.py:116`; `include/gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp:23-28`). Each 40-byte packet is stored as 39 bytes in the voice frame.
 
-**Rician fading.** A steady line-of-sight phasor is added to the Jakes scatter. With linear K-factor `K`, LOS amplitude is `sqrt(K/(K+1))` and the scatter is scaled by `sqrt(1/(K+1))` (`tests/test_itu_vhf_channel.py:275-282`). `rural_open` uses K = 4 dB and `to_repeater` uses K = 6 dB (`tests/test_itu_vhf_channel.py:227-230`).
+**PLC.** Packet-loss concealment. If a voice slot is lost, the ITU decoder calls libopus with a null packet. GR4 `OpusVoiceDecoder::conceal` does the same (`include/gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp:185-197`).
 
-**K-factor.** Ratio of line-of-sight power to scattered power, stored in dB on each scenario. Larger K means a stronger direct path and usually milder fading. Rayleigh scenarios store K = 0 dB and skip the Rician mix because the code requires `k_factor_db > 0` (`tests/test_itu_vhf_channel.py:275`).
+**Superframe.** A group of 24 Opus voice frames. Unsigned layout without a sync frame is 24 times 48 bytes. With a sync frame it is 25 times 48 bytes (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:33-37`). Optional 64-byte TEXT fragments can follow with a `TEXT` trailer. The ITU assembler uses `sync_frame_interval=1`.
 
-**Doppler.** Maximum fade rate in hertz, `doppler_hz` on the scenario. The Jakes sum uses that frequency (`tests/test_itu_vhf_channel.py:234-244`, `:278`). The six scenarios use 1, 2, 7, 16, 1, and 2 Hz (`tests/test_itu_vhf_channel.py:218-230`). Higher Doppler means the fade changes faster from symbol to symbol.
+**Sync frame.** A 48-byte marker whose first eight bytes are `0xDEADBEEFCAFEBABE`, with format version 2 and CRC-16 (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:17-39`). GR4 `SuperframeAssembler` inserts it on `sync_frame_interval` boundaries when signing is off (default interval 5). `SleipnirTxHier` prepends a sync frame on every superframe when signing is off.
 
-**Delay spread.** ITU tap delays in the profiles are 0 to 2.51 microseconds (`tests/test_itu_vhf_channel.py:192-205`). At 48000 symbols per second those delays are below half a symbol, so the code combines the taps as flat fading and leaves the symbol stream undelayed (`tests/test_itu_vhf_channel.py:284-289`). Delay spread in these tables is a power-weighted multipath model.
-
-**Frequency offset.** A constant carrier error in hertz, applied as `exp(j*2*pi*freq_offset_hz*t)` after fading and before noise (`tests/test_itu_vhf_channel.py:295-297`). Default offsets are 0, +/-100, +/-500, and +/-1000 Hz (`tests/test_itu_vhf_channel.py:87`). The receiver estimates offset from the known sync word over -1200 to +1200 Hz (`tests/test_itu_vhf_channel.py:324-360`).
-
-**Opus.** Speech codec used for the voice payload. Both the ITU `LibOpus` wrapper and GR4 `OpusVoiceCodec.hpp` use 48 kHz mono, 40 ms frames (1920 samples), VOIP application, CBR, and 7800 bit/s (`tests/test_itu_vhf_channel.py:103-121`; `include/gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp:23-28`). Each 40-byte packet is stored as 39 bytes in the voice frame (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:21-22`, `:30-33`).
-
-**PLC.** Packet-loss concealment. If a voice slot is missing or the type byte is wrong, the ITU decoder calls libopus with a null packet (`tests/test_itu_vhf_channel.py:158-166`, `:551-558`). GR4 `OpusVoiceDecoder::conceal` does the same (`include/gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp:185-197`).
-
-**Superframe.** A group of 24 Opus voice frames. Unsigned layout without a sync frame is 24 times 49 bytes. With a sync frame it is 25 times 49 bytes (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:33-37`). Optional 64-byte TEXT fragments can follow with a `TEXT` trailer (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:44-46`). The ITU assembler uses `sync_frame_interval=1`, so every superframe in that test includes the sync frame.
-
-**Sync frame.** A 49-byte marker whose first eight bytes are `0xDEADBEEFCAFEBABE`, with a big-endian superframe counter in bytes 8-11 (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:17`, `:52-77`). GR4 `SuperframeAssembler` inserts it on `sync_frame_interval` boundaries when signing is off (default interval 5) (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:58-59`, `:101-104`). `SleipnirTxHier` prepends a sync frame on every superframe when signing is off (`include/gnuradio-4.0/sleipnir/SleipnirTxHier.hpp:102-108`).
-
-**Auth frame and signing.** These C++ edits are present in the working tree and are not yet in a commit on `main`. With `enable_signing=true`, `SuperframeAssembler` and `SleipnirTxHier` prepend a 64-byte ECDSA frame (`r||s`) over the assembled 24 voice frames and omit the sync frame (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:40-42`, `:99-117`; `include/gnuradio-4.0/sleipnir/SleipnirTxHier.hpp:100-115`; `include/gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp:6-8`, `:331-338`). A signed superframe is 64 + 24*49 = 1240 bytes (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:20`, `:26`, `:134-144`). With `require_signatures=true`, `SuperframeParser` verifies that frame against `{callsign}.pem` under `public_key_store_path` and rejects a missing or invalid signature (`include/gnuradio-4.0/sleipnir/SuperframeParser.hpp:53`, `:184-239`; `include/gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp:341-354`). The Python assembler and parser used by the ITU test raise if signing or signature checks are requested (`python/sleipnir/superframe_assembler.py:42-45`; `python/sleipnir/superframe_parser.py:40-43`). ITU FER therefore does not include signature failures.
+**Auth frame and signing.** With `enable_signing=true`, `SuperframeAssembler` and `SleipnirTxHier` prepend a 64-byte ECDSA frame (`r||s`) over the assembled 24 voice frames and omit the sync frame (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:40-42`, `:112-117`; `include/gnuradio-4.0/sleipnir/SleipnirTxHier.hpp:115-119`). A signed superframe is 64 + 24*48 = 1216 bytes (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:20`, `:30`). With `require_signatures=true`, `SuperframeParser` verifies that frame against `{callsign}.pem` under `public_key_store_path` and rejects a missing or invalid signature. The Python assembler and parser used by the ITU test raise if signing or signature checks are requested (`python/sleipnir/superframe_assembler.py:42-45`; `python/sleipnir/superframe_parser.py:48-50`). ITU FER therefore does not include signature failures.
 
 ### WarpQ tables (historical context)
 
@@ -851,50 +626,23 @@ This is an experimental project. The system is functional but may require tuning
 
 ### High-SNR Audio Quality
 
-The current implementation uses a hard-decision LDPC decoder, which can introduce minor audio artifacts at very high SNR (>10 dB) even when FER is near zero. This is a fundamental limitation of hard-decision decoding.
-
-**Impact:** Negligible - audio remains fully intelligible and subjectively excellent.
-
-**Workaround:** None needed - current performance exceeds requirements.
+On rural and to-repeater 15 dB rows with mean FER 0, decoded audio matches codec-only PESQ 3.5995 and STOI 0.9556. Urban, walking, and especially vehicle channels still lose frames at 15 dB, which lowers PESQ through Opus PLC.
 
 ### Frequency Offset Tolerance
 
-The system has limited tolerance for frequency offset between transmitter and receiver:
-
-- **±100 Hz**: Minor degradation (~11% FER vs 4-5% baseline)
-- **±500 Hz**: Moderate degradation (~13% FER)
-- **±1 kHz**: Significant degradation (~13-14% FER)
-
-**Impact:** Frequency offsets >500 Hz cause noticeable FER increase. This is expected behavior - frequency offset causes symbol timing errors and phase rotation that the hard-decision decoder cannot compensate for.
-
-**Workaround:** 
-- Use frequency offset compensation (Costas loop or similar) for offsets >500 Hz
-- Or accept higher FER (up to 20% threshold) for frequency offset channels
-- Soft-decision decoding would improve tolerance but requires significant implementation effort
+The ITU path estimates carrier offset from the known sync word. Across the 3-seed coded sweep, a consistent urban_stationary advantage of negative CFO over positive CFO does not hold: seed-level FER and PESQ gaps change sign. See `tests/itu_vhf_results/coded_3seed/SUMMARY.md`.
 
 ### Frequency Stability Requirements
 
-#### 4FSK Mode
-
-- **Recommended: ±100 Hz** (FER ~4-5%, excellent)
-- **Acceptable: ±200 Hz** (estimated, not tested)
-- **Marginal: ±500 Hz** (FER ~13%, 73% success rate)
-- **Poor: ±1000 Hz** (FER ~14%, unsuitable)
-
-#### 8FSK Mode
-
-- **Recommended: ±500 Hz** (FER ~5-6%, good)
-- **±1000 Hz**: FER ~10.87%, pass rate 92.4% (8FSK complete data available in `test-results-files/final_analysis/8fsk_complete.json`)
+Use the 3-seed ITU tables for current CFO behaviour. Historical 4FSK/8FSK offset notes are in [Historical modulation notes](#historical-modulation-notes).
 
 #### Hardware Compatibility
 
-Most modern amateur transceivers with TCXO meet ±100 Hz requirement.
-
-Budget radios without TCXO may exceed ±500 Hz drift, causing degradation.
+Most modern amateur transceivers with TCXO keep carrier error small. Budget radios without TCXO can drift farther.
 
 #### Possible Future Enhancement
 
-Automatic Frequency Control (AFC) implementation for improved tolerance at ±500-1000 Hz offset range.
+Automatic Frequency Control (AFC) implementation for residual offset after the current sync-word estimator.
 
 ## Why FER Matters
 
@@ -932,14 +680,9 @@ Automatic Frequency Control (AFC) implementation for improved tolerance at ±500
 - VoIP acceptable: FER < 5% = "usable"
 - VoIP poor: FER > 10% = "degraded"
 
-### Why 4-5% FER Floor
+### High-SNR FER
 
-**Hard-decision LDPC decoder:**
-- Demodulator outputs hard bits (0 or 1)
-- LDPC decoder tries to correct errors
-- But loses "soft information" (confidence levels)
-- Can't always correct all errors
-- Result: 4-5% of frames always fail, even at high SNR
+The current path uses soft-decision LDPC and CRC-16. On the 3-seed coded sweep, rural and to-repeater 15 dB rows often have mean FER 0. Urban and walking rows can still have a small residual mean FER at 15 dB. Vehicle rows remain above 0.05 mean FER at 15 dB. There is no universal 4-5 percent FER floor on this chain.
 
 ## Future Work
 
