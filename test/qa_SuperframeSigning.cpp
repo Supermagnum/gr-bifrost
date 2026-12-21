@@ -13,6 +13,7 @@
 #include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
 #include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
+#include <gnuradio-4.0/sleipnir/detail/LdpcSuperframe.hpp>
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
@@ -37,6 +38,13 @@ using namespace gnuradio4::sleipnir;
 namespace sleipnir_detail = gnuradio4::sleipnir::detail;
 
 namespace {
+
+std::vector<std::uint8_t> decodeCodedPdu(std::span<const std::uint8_t> coded, bool signed_sf)
+{
+    sleipnir_detail::SuperframeLdpcCodec codec;
+    auto llrs = sleipnir_detail::bytesToHardLlrs(coded, coded.size() * 8UZ);
+    return sleipnir_detail::ldpcDecodeSuperframeLlrs(llrs, signed_sf, codec).frames;
+}
 
 gr::Message makePdu(std::vector<std::uint8_t> data)
 {
@@ -306,12 +314,16 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
             rx.stop();
             return;
         }
-        expect(pdu->size() == sleipnir_detail::SIGNED_SUPERFRAME_SIZE)
+        const std::size_t coded_signed =
+            sleipnir_detail::kLdpcAuth64CodedBytes
+            + sleipnir_detail::VOICE_FRAMES_PER_SF * sleipnir_detail::kLdpcVoiceCodedBytes;
+        expect(pdu->size() == coded_signed)
             << "signed TX PDU size " << pdu->size();
 
-        std::vector<std::uint8_t> bytes(pdu->data(), pdu->data() + pdu->size());
+        std::vector<std::uint8_t> coded(pdu->data(), pdu->data() + pdu->size());
+        auto bytes = decodeCodedPdu(coded, true);
         parser.handleLdpcDecodedPdu(makePdu(bytes));
-        rx.handleLdpcDecodedPdu(makePdu(bytes));
+        rx.handleLdpcDecodedPdu(makePdu(coded));
 
         const auto* opus_out = firstPduFromSink(opus_sink);
         expect(opus_out != nullptr) << "valid signature must be accepted and Opus emitted";

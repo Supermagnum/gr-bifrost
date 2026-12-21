@@ -9,6 +9,7 @@
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/annotated.hpp>
 #include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
+#include <gnuradio-4.0/sleipnir/detail/LdpcSuperframe.hpp>
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
@@ -28,14 +29,16 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SleipnirTxHier)
  *
  * Stream in:    float32 audio samples (one at a time via processBulk).
  * Message out:  control_out — each message carries a pdu_bytes Tensor<uint8_t>
- *               of the assembled superframe payload once a full superframe has
- *               been accumulated.
+ *               of the LDPC-coded superframe once a full superframe has
+ *               been accumulated. Voice/sync frames use ldpc_voice_576_384
+ *               (48 info bytes -> 72 coded bytes). A 64-byte auth frame uses
+ *               ldpc_auth_1536_512 (64 -> 192 coded bytes).
  *
  * Each voice frame is 40 ms of 48 kHz audio (1920 samples), encoded with Opus
  * CBR at 7800 bit/s so the packet fits the existing 39 stored payload bytes.
  */
 struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
-    using Description = gr::Doc<"Accumulate float32 audio, Opus-encode, assemble and emit superframe PDU on control_out.">;
+    using Description = gr::Doc<"Accumulate float32 audio, Opus-encode, assemble, LDPC-encode and emit coded superframe PDU.">;
 
     gr::PortIn<float> in{};
     gr::MsgPortOut    control_out{};
@@ -47,15 +50,17 @@ struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
     gr::Annotated<int,         "frame_duration_ms",   gr::Doc<"Voice frame duration in milliseconds">>             frame_duration_ms  = 40;
     gr::Annotated<int,         "voice_frame_bytes",   gr::Doc<"Voice frame byte count (Opus packet size)">>        voice_frame_bytes  = 48;
     gr::Annotated<int,         "frame_size_samples",  gr::Doc<"Audio samples per voice frame (0 = use default 1920)">> frame_size_samples = 1920;
+    gr::Annotated<bool,        "enable_ldpc",         gr::Doc<"LDPC-encode assembled frames before emit">>           enable_ldpc        = true;
 
     GR_MAKE_REFLECTABLE(SleipnirTxHier, in, control_out,
                         callsign, enable_signing, private_key_path,
                         frames_per_superframe, frame_duration_ms,
-                        voice_frame_bytes, frame_size_samples);
+                        voice_frame_bytes, frame_size_samples, enable_ldpc);
 
-    std::vector<float>         _sample_buf{};
-    std::uint32_t              _superframe_counter{0U};
-    detail::OpusVoiceEncoder   _encoder{};
+    std::vector<float>              _sample_buf{};
+    std::uint32_t                   _superframe_counter{0U};
+    detail::OpusVoiceEncoder        _encoder{};
+    detail::SuperframeLdpcCodec     _ldpc{};
 
     int effectiveFrameSizeSamples() const noexcept
     {
@@ -112,6 +117,10 @@ struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
                 std::span<const std::uint8_t>(assembled),
                 std::string_view(static_cast<std::string>(private_key_path)));
             assembled.insert(assembled.begin(), auth.begin(), auth.end());
+        }
+
+        if (enable_ldpc) {
+            assembled = detail::ldpcEncodeSuperframe(std::span<const std::uint8_t>(assembled), _ldpc);
         }
 
         ++_superframe_counter;

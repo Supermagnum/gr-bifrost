@@ -22,6 +22,8 @@ Quality metrics:
     frames. The on-air layout has no CRC field, so the harness uses TX/RX byte
     compare rather than the parser type-byte check.
   - BER over the same compared frame bits.
+  - When LDPC is enabled: BER before LDPC on coded channel bits, BER after
+    LDPC on recovered information bits. RX uses QPSK LLRs, not hard bits.
   - PESQ (ITU-T P.862) and STOI on Opus-decoded PCM versus the speech reference.
   - audio_snr_vs_ref_db: decoded-audio SNR versus the reference WAV.
   - channel_es_n0_db: measured Es/N0 on the received QPSK symbols from the
@@ -498,6 +500,8 @@ class SleipnirChainStub:
             "ber": 1.0,
             "bit_errors": 0,
             "total_bits": 0,
+            "ber_before_ldpc": 1.0,
+            "ber_after_ldpc": 1.0,
             "channel_es_n0_db": 0.0,
             "sync_detected": False,
         }
@@ -510,10 +514,11 @@ class SleipnirChain:
     -> SuperframeParser -> Opus decode / PLC
     """
 
-    def __init__(self, callsign: str = "N0CALL"):
+    def __init__(self, callsign: str = "N0CALL", enable_ldpc: bool = True):
         self.assembler = SuperframeAssembler(callsign=callsign, sync_frame_interval=1)
         self.parser = SuperframeParser(local_callsign=callsign)
         self.codec = LibOpus()
+        self.enable_ldpc = bool(enable_ldpc)
 
     def close(self) -> None:
         self.codec.close()
@@ -559,14 +564,26 @@ class SleipnirChain:
         last_gain = 1.0 + 0.0j
         bit_errors = 0
         total_bits = 0
+        bit_errors_before = 0
+        total_bits_before = 0
+        bit_errors_after = 0
+        total_bits_after = 0
         chan_sig_energy = 0.0
         chan_noise_energy = 0.0
+        from sleipnir.superframe_ldpc import (
+            coded_signed_llr_count,
+            decode_superframe_llrs,
+            encode_superframe,
+            looks_like_signed_uncoded,
+            qpsk_symbols_to_llrs,
+        )
 
         for blk in range(n_sf):
             group = packets[blk * VOICE_FRAMES_PER_SF : (blk + 1) * VOICE_FRAMES_PER_SF]
             opus_pdu = b"".join(p.ljust(OPUS_BYTES_PER_FRAME, b"\x00") for p in group)
             assembled = self.assembler.assemble(opus_pdu)
-            symbols = bytes_to_qpsk(assembled)
+            tx_air = encode_superframe(assembled) if self.enable_ldpc else assembled
+            symbols = bytes_to_qpsk(tx_air)
             rx, noiseless = apply_itu_symbol_channel(
                 symbols, CHANNEL_SYMBOL_RATE_HZ, scenario, float(digital_ebno_db),
                 freq_offset_hz=freq_offset_hz, seed=seed + blk,
@@ -574,8 +591,27 @@ class SleipnirChain:
             sig_e, noise_e, _n_sym = measure_channel_es_n0_db(rx, noiseless)
             chan_sig_energy += sig_e
             chan_noise_energy += noise_e
-            rx_eq, last_gain = equalize_from_sync(rx, assembled, last_gain, CHANNEL_SYMBOL_RATE_HZ)
-            recovered = qpsk_to_bytes(rx_eq, len(assembled))
+            rx_eq, last_gain = equalize_from_sync(rx, tx_air, last_gain, CHANNEL_SYMBOL_RATE_HZ)
+            hard_air = qpsk_to_bytes(rx_eq, len(tx_air))
+            tx_bits = np.unpackbits(np.frombuffer(tx_air, dtype=np.uint8))
+            rx_bits = np.unpackbits(np.frombuffer(hard_air, dtype=np.uint8))
+            ncmp = min(tx_bits.size, rx_bits.size)
+            bit_errors_before += int(np.sum(tx_bits[:ncmp] != rx_bits[:ncmp]))
+            total_bits_before += int(ncmp)
+            if self.enable_ldpc:
+                noise_var = max(noise_e / max(_n_sym, 1.0), 1e-6)
+                llrs = qpsk_symbols_to_llrs(rx_eq, rx_eq.size * 2, noise_var=noise_var)
+                signed_hint = looks_like_signed_uncoded(assembled) or (
+                    llrs.size >= coded_signed_llr_count()
+                )
+                recovered, _failed = decode_superframe_llrs(llrs, signed_hint=signed_hint)
+            else:
+                recovered = hard_air
+            info_tx = np.unpackbits(np.frombuffer(assembled, dtype=np.uint8))
+            info_rx = np.unpackbits(np.frombuffer(recovered.ljust(len(assembled), b"\x00")[: len(assembled)], dtype=np.uint8))
+            ninfo = min(info_tx.size, info_rx.size)
+            bit_errors_after += int(np.sum(info_tx[:ninfo] != info_rx[:ninfo]))
+            total_bits_after += int(ninfo)
             _opus_bytes, pstats, _text = self.parser.parse(recovered, expected_bytes=assembled)
             last_sync = bool(pstats.get("sync_detected", False))
 
@@ -619,6 +655,8 @@ class SleipnirChain:
         frame_errors = int(self.parser.frame_error_count)
         fer = float(frame_errors) / float(total_frames) if total_frames > 0 else 1.0
         ber = float(bit_errors) / float(total_bits) if total_bits > 0 else 1.0
+        ber_before = float(bit_errors_before) / float(total_bits_before) if total_bits_before > 0 else 1.0
+        ber_after = float(bit_errors_after) / float(total_bits_after) if total_bits_after > 0 else 1.0
         if chan_sig_energy <= 1e-30:
             channel_es_n0_db = 0.0
         elif chan_noise_energy <= 1e-30:
@@ -632,6 +670,8 @@ class SleipnirChain:
             "ber": round(ber, 6),
             "bit_errors": bit_errors,
             "total_bits": total_bits,
+            "ber_before_ldpc": round(ber_before, 6),
+            "ber_after_ldpc": round(ber_after, 6),
             "channel_es_n0_db": channel_es_n0_db,
             "sync_detected": last_sync,
         }
@@ -727,6 +767,8 @@ class TestResult:
     ber: float
     bit_errors: int
     total_bits: int
+    ber_before_ldpc: float
+    ber_after_ldpc: float
     sync_detected: bool
     pesq: Optional[float]
     stoi: Optional[float]
@@ -748,6 +790,7 @@ def run_sweep(
     duration_s: float = 10.0,
     callsign: str = "N0CALL",
     verbose: bool = True,
+    enable_ldpc: bool = True,
 ) -> List[TestResult]:
 
     os.makedirs(out_dir, exist_ok=True)
@@ -760,8 +803,12 @@ def run_sweep(
     reference = reference[:n_keep]
 
     if HAVE_SLEIPNIR:
-        chain = SleipnirChain(callsign=callsign)
-        chain_name = "sleipnir Opus + PDU + QPSK ITU channel + parser"
+        chain = SleipnirChain(callsign=callsign, enable_ldpc=enable_ldpc)
+        chain_name = (
+            "sleipnir Opus + PDU + LDPC + QPSK ITU channel + LLR LDPC decode + parser"
+            if enable_ldpc
+            else "sleipnir Opus + PDU + uncoded QPSK ITU channel + parser"
+        )
     else:
         chain = SleipnirChainStub()
         chain_name = "stub (gr-sleipnir GR4 not found)"
@@ -821,6 +868,8 @@ def run_sweep(
                         ber=stats["ber"],
                         bit_errors=stats["bit_errors"],
                         total_bits=stats["total_bits"],
+                        ber_before_ldpc=stats["ber_before_ldpc"],
+                        ber_after_ldpc=stats["ber_after_ldpc"],
                         sync_detected=stats["sync_detected"],
                         pesq=pesq_val,
                         stoi=stoi_val,
@@ -911,6 +960,10 @@ def main():
     parser.add_argument("--freq_offset", type=int, action="append", default=None,
                         help="Frequency offset Hz; repeatable. Default: 0 and +/-100/500/1000")
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--ldpc", dest="enable_ldpc", action="store_true", default=True,
+                        help="Enable LDPC encode and soft decode (default)")
+    parser.add_argument("--no-ldpc", dest="enable_ldpc", action="store_false",
+                        help="Run the uncoded chain")
     args = parser.parse_args()
 
     if not Path(args.ref).exists():
@@ -938,6 +991,7 @@ def main():
         duration_s=args.duration,
         callsign=args.callsign,
         verbose=not args.quiet,
+        enable_ldpc=bool(args.enable_ldpc),
     )
     elapsed = time.monotonic() - t_total
 

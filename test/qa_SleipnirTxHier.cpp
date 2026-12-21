@@ -9,6 +9,7 @@
 #include <gnuradio-4.0/Value.hpp>
 
 #include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
+#include <gnuradio-4.0/sleipnir/detail/LdpcSuperframe.hpp>
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
@@ -49,6 +50,13 @@ const gr::Tensor<std::uint8_t>* drainFirstPdu(gr::MsgPortIn& sink)
         return nullptr;
     }
     return it->second.get_if<gr::Tensor<std::uint8_t>>();
+}
+
+std::vector<std::uint8_t> decodeTxPdu(std::span<const std::uint8_t> coded, bool signed_sf)
+{
+    sleipnir_detail::SuperframeLdpcCodec codec;
+    auto llrs = sleipnir_detail::bytesToHardLlrs(coded, coded.size() * 8UZ);
+    return sleipnir_detail::ldpcDecodeSuperframeLlrs(llrs, signed_sf, codec).frames;
 }
 
 std::vector<float> tone(std::size_t n, float freq_hz = 440.0F)
@@ -177,8 +185,8 @@ const suite<"SleipnirTxHier"> SleipnirTxHierSuite = [] {
         expect(pdu != nullptr) << "expected superframe PDU";
         if (pdu) {
             expect(pdu->size() > 0UZ) << "superframe payload must be non-empty";
-            expect(pdu->size() % sleipnir_detail::VOICE_FRAME_SIZE == 0UZ)
-                << "payload size should be a multiple of VOICE_FRAME_SIZE";
+            expect(pdu->size() % sleipnir_detail::kLdpcVoiceCodedBytes == 0UZ)
+                << "LDPC-coded payload size should be a multiple of 72 coded voice bytes";
         }
     };
 
@@ -201,17 +209,21 @@ const suite<"SleipnirTxHier"> SleipnirTxHierSuite = [] {
         const auto* pdu = drainFirstPdu(sink);
         expect(pdu != nullptr) << "expected superframe PDU";
         if (pdu) {
-            // enable_signing=false prepends a 49-byte sync frame.
-            expect(pdu->size() == sleipnir_detail::SYNC_FRAME_SIZE
+            const std::size_t coded_unsigned =
+                (1UZ + sleipnir_detail::VOICE_FRAMES_PER_SF) * sleipnir_detail::kLdpcVoiceCodedBytes;
+            expect(pdu->size() == coded_unsigned)
+                << "unexpected coded superframe size " << pdu->size();
+            const auto decoded = decodeTxPdu(std::span<const std::uint8_t>(pdu->data(), pdu->size()), false);
+            expect(decoded.size() == sleipnir_detail::SYNC_FRAME_SIZE
                                    + sleipnir_detail::VOICE_FRAMES_PER_SF * sleipnir_detail::VOICE_FRAME_SIZE)
-                << "unexpected superframe size " << pdu->size();
-            expect(sleipnir_detail::isSyncFrame(std::span<const std::uint8_t>(pdu->data(), sleipnir_detail::SYNC_FRAME_SIZE)));
+                << "decoded superframe size " << decoded.size();
+            expect(sleipnir_detail::isSyncFrame(std::span<const std::uint8_t>(decoded.data(), sleipnir_detail::SYNC_FRAME_SIZE)));
 
             const std::size_t voice0 = sleipnir_detail::SYNC_FRAME_SIZE;
-            expect((*pdu)[voice0] == sleipnir_detail::FRAME_TYPE_VOICE);
+            expect(decoded[voice0] == sleipnir_detail::FRAME_TYPE_VOICE);
             bool any_nonzero = false;
             for (std::size_t b = 1UZ; b <= sleipnir_detail::OPUS_STORED_BYTES; ++b) {
-                if ((*pdu)[voice0 + b] != 0U) {
+                if (decoded[voice0 + b] != 0U) {
                     any_nonzero = true;
                     break;
                 }
@@ -223,7 +235,7 @@ const suite<"SleipnirTxHier"> SleipnirTxHierSuite = [] {
             sleipnir_detail::OpusVoiceDecoder dec;
             std::vector<float> pcm(static_cast<std::size_t>(kFss), 0.0F);
             const bool ok = dec.decodeFrame(
-                std::span<const std::uint8_t>(pdu->data() + voice0 + 1, sleipnir_detail::OPUS_STORED_BYTES),
+                std::span<const std::uint8_t>(decoded.data() + voice0 + 1, sleipnir_detail::OPUS_STORED_BYTES),
                 std::span<float>(pcm));
             expect(ok) << "stored payload must decode as a real Opus packet";
             double energy = 0.0;

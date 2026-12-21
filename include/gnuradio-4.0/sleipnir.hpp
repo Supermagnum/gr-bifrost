@@ -9,6 +9,7 @@
 #include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
 #include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
 #include <gnuradio-4.0/sleipnir/detail/LdpcCodec.hpp>
+#include <gnuradio-4.0/sleipnir/detail/LdpcSuperframe.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
 #include <gnuradio-4.0/sleipnir/TextMessageAssembler.hpp>

@@ -10,6 +10,7 @@
 #include <gnuradio-4.0/annotated.hpp>
 #include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
 #include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
+#include <gnuradio-4.0/sleipnir/detail/LdpcSuperframe.hpp>
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
@@ -28,9 +29,11 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SleipnirRxHier)
 /**
  * SleipnirRxHier — message-in, stream-out hierarchical RX block.
  *
- * Message in:  ldpc_decoded_in — carries pdu_bytes Tensor<uint8_t> of
- *              assembled frame payloads (N x 49 bytes) as produced by the
- *              LDPC decoder chain.
+ * Message in:  ldpc_decoded_in — carries either:
+ *              pdu_llrs Tensor<float> of QPSK soft bits (production path), or
+ *              pdu_bytes Tensor<uint8_t> of already LDPC-decoded frames, or
+ *              LDPC-coded bytes which are converted to hard LLRs only for
+ *              local loopback tests. Soft LLRs are the decoder input.
  * Message out: status_out — per-superframe status (fer, frame_errors,
  *              total_frames, sync_detected).
  * Stream out:  float32 audio samples.  Silence (0.0f) is output when no
@@ -47,9 +50,12 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
     gr::Annotated<bool,                     "require_signatures",   gr::Doc<"Reject unsigned superframes">>            require_signatures   = false;
     gr::Annotated<gr::Tensor<std::uint8_t>, "mac_key",              gr::Doc<"32-byte MAC key (empty = no check)">>    mac_key              = gr::Tensor<std::uint8_t>{};
     gr::Annotated<std::string,              "public_key_store_path", gr::Doc<"Directory of {callsign}.pem public keys">> public_key_store_path = std::string("");
+    gr::Annotated<bool,                     "enable_ldpc",          gr::Doc<"Soft-decode LDPC when LLRs or coded bytes arrive">> enable_ldpc = true;
+    gr::Annotated<int,                      "ldpc_max_iterations",  gr::Doc<"LDPC decoder max iterations">>            ldpc_max_iterations  = detail::kLdpcDefaultMaxIterations;
 
     GR_MAKE_REFLECTABLE(SleipnirRxHier, out, ldpc_decoded_in, status_out,
-                        local_callsign, require_signatures, mac_key, public_key_store_path);
+                        local_callsign, require_signatures, mac_key, public_key_store_path,
+                        enable_ldpc, ldpc_max_iterations);
 
     std::vector<float>         _audio_buf{};
     std::size_t                _audio_read{0UZ};
@@ -62,6 +68,7 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
     int                        _consecutive_losses{0};
     std::vector<std::uint8_t>  _rx_buf{};
     detail::OpusVoiceDecoder   _decoder{};
+    detail::SuperframeLdpcCodec _ldpc{};
 
     void start() noexcept
     {
@@ -117,17 +124,46 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
             return;
         }
         const auto& body = msg.data.value();
-        const auto  key  = gr::convert_string_domain(std::string_view("pdu_bytes"));
-        const auto  it   = body.find(key);
-        if (it == body.end()) {
-            return;
-        }
-        const auto* tensor = it->second.get_if<gr::Tensor<std::uint8_t>>();
-        if (tensor == nullptr) {
-            return;
+        std::vector<std::uint8_t> decoded_frames;
+        const auto llr_key = gr::convert_string_domain(std::string_view("pdu_llrs"));
+        const auto llr_it  = body.find(llr_key);
+        if (enable_ldpc && llr_it != body.end()) {
+            const auto* llr_tensor = llr_it->second.get_if<gr::Tensor<float>>();
+            if (llr_tensor == nullptr) {
+                return;
+            }
+            const std::span<const float> llrs(llr_tensor->data(), llr_tensor->size());
+            const bool signed_hint = detail::looksLikeCodedSignedSuperframeLlrs(llrs.size());
+            auto dec = detail::ldpcDecodeSuperframeLlrs(
+                llrs, signed_hint, _ldpc, static_cast<int>(ldpc_max_iterations));
+            decoded_frames = std::move(dec.frames);
+        } else {
+            const auto  key  = gr::convert_string_domain(std::string_view("pdu_bytes"));
+            const auto  it   = body.find(key);
+            if (it == body.end()) {
+                return;
+            }
+            const auto* tensor = it->second.get_if<gr::Tensor<std::uint8_t>>();
+            if (tensor == nullptr) {
+                return;
+            }
+            std::span<const std::uint8_t> raw_in(tensor->data(), tensor->size());
+            const bool coded_unsigned = (raw_in.size() % detail::kLdpcVoiceCodedBytes) == 0UZ
+                && raw_in.size() >= detail::kLdpcVoiceCodedBytes
+                && (raw_in.size() % detail::VOICE_FRAME_SIZE) != 0UZ;
+            const bool coded_signed = detail::looksLikeCodedSignedSuperframeBytes(raw_in.size())
+                && (raw_in.size() % detail::VOICE_FRAME_SIZE) != 0UZ;
+            if (enable_ldpc && (coded_unsigned || coded_signed)) {
+                auto hard = detail::bytesToHardLlrs(raw_in, raw_in.size() * 8UZ);
+                auto dec = detail::ldpcDecodeSuperframeLlrs(
+                    hard, coded_signed, _ldpc, static_cast<int>(ldpc_max_iterations));
+                decoded_frames = std::move(dec.frames);
+            } else {
+                decoded_frames.assign(raw_in.begin(), raw_in.end());
+            }
         }
 
-        std::span<const std::uint8_t> raw(tensor->data(), tensor->size());
+        std::span<const std::uint8_t> raw(decoded_frames.data(), decoded_frames.size());
         const std::size_t frame_sz = detail::VOICE_FRAME_SIZE;
         if (raw.empty() && _rx_buf.empty()) {
             return;

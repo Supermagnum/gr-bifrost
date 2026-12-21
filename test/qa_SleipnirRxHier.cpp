@@ -11,6 +11,7 @@
 #include <gnuradio-4.0/sleipnir/SleipnirRxHier.hpp>
 #include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
 #include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
+#include <gnuradio-4.0/sleipnir/detail/LdpcSuperframe.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
 #include <algorithm>
@@ -26,6 +27,13 @@ using namespace gnuradio4::sleipnir;
 namespace sleipnir_detail = gnuradio4::sleipnir::detail;
 
 namespace {
+
+std::vector<std::uint8_t> decodeCodedPdu(std::span<const std::uint8_t> coded, bool signed_sf)
+{
+    sleipnir_detail::SuperframeLdpcCodec codec;
+    auto llrs = sleipnir_detail::bytesToHardLlrs(coded, coded.size() * 8UZ);
+    return sleipnir_detail::ldpcDecodeSuperframeLlrs(llrs, signed_sf, codec).frames;
+}
 
 gr::Message makeDecodedPdu(std::vector<std::uint8_t> data)
 {
@@ -328,8 +336,9 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         const auto* pdu = drainFirstPdu(tx_sink);
         expect(pdu != nullptr);
         if (pdu) {
+            auto decoded = decodeCodedPdu(std::span<const std::uint8_t>(pdu->data(), pdu->size()), false);
             std::vector<std::uint8_t> mis(5UZ, 0x11U);
-            mis.insert(mis.end(), pdu->data(), pdu->data() + pdu->size());
+            mis.insert(mis.end(), decoded.begin(), decoded.end());
             rx.handleLdpcDecodedPdu(makeDecodedPdu(std::move(mis)));
         }
 
@@ -370,7 +379,8 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         if (!pdu) {
             return;
         }
-        std::vector<std::uint8_t> bytes(pdu->data(), pdu->data() + pdu->size());
+        auto bytes = decodeCodedPdu(std::span<const std::uint8_t>(pdu->data(), pdu->size()),
+                                    sleipnir_detail::looksLikeCodedSignedSuperframeBytes(pdu->size()));
         // Decode the first superframe so the Opus decoder has state for PLC.
         rx.handleLdpcDecodedPdu(makeDecodedPdu(bytes));
         expect(rms(rx._audio_buf) > 0.01);
