@@ -8,10 +8,13 @@
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
 #include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
+#include <gnuradio-4.0/sleipnir/detail/LdpcCodec.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
 #include <gnuradio-4.0/sleipnir/TextMessageAssembler.hpp>
 #include <gnuradio-4.0/sleipnir/TextMessageParser.hpp>
+#include <gnuradio-4.0/sleipnir/LdpcEncoder.hpp>
+#include <gnuradio-4.0/sleipnir/LdpcDecoder.hpp>
 #include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
 #include <gnuradio-4.0/sleipnir/SleipnirRxHier.hpp>
 #include <gnuradio-4.0/sleipnir/AudioIo.hpp>
