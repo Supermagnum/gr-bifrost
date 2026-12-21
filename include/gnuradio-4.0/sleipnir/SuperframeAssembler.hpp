@@ -8,6 +8,7 @@
 #include <gnuradio-4.0/Port.hpp>
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/annotated.hpp>
+#include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 #include <gnuradio-4.0/sleipnir/detail/TextFrameFormat.hpp>
 
@@ -36,9 +37,9 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SuperframeAssembler)
  * 24 x 49 = 1176 bytes.
  *
  * Without signing the output never contains an auth/signature frame.
- * With enable_signing=true the first frame (64 bytes) is a signature placeholder
- * (only filled when GR_SLEIPNIR4_HAVE_OPENSSL is defined and private_key_path
- * points to a valid PEM key).
+ * With enable_signing=true the first frame is a 64-byte ECDSA auth frame
+ * (r||s over the assembled 24 voice frames). Sync frames are omitted when
+ * signing is enabled; Frame 0 is the documented sync marker.
  *
  * When `text_frame_in` receives 64-byte TEXT frame PDUs before the next
  * `opus_frames_in` cycle, they are concatenated and appended after all
@@ -95,9 +96,11 @@ struct SuperframeAssembler : gr::Block<SuperframeAssembler> {
         }
         std::span<const std::uint8_t> opus_data(tensor->data(), tensor->size());
 
-        // Determine whether to prepend a sync frame.
+        // Sync frames are used only when signing is disabled; signed Frame 0 is
+        // the documented sync marker when enable_signing is true.
+        const bool signing      = static_cast<bool>(enable_signing);
         const int  interval     = static_cast<bool>(enable_sync_frames) ? static_cast<int>(sync_frame_interval) : 0;
-        const bool prepend_sync = (enable_sync_frames && interval > 0
+        const bool prepend_sync = (!signing && enable_sync_frames && interval > 0
                                    && (_superframe_counter % static_cast<std::uint32_t>(interval) == 0U));
 
         auto assembled = detail::assembleFrames(
@@ -105,6 +108,13 @@ struct SuperframeAssembler : gr::Block<SuperframeAssembler> {
             std::string_view(static_cast<std::string>(callsign)),
             prepend_sync,
             _superframe_counter);
+
+        if (signing) {
+            const auto auth = detail::buildAuthFrame(
+                std::span<const std::uint8_t>(assembled),
+                std::string_view(static_cast<std::string>(private_key_path)));
+            assembled.insert(assembled.begin(), auth.begin(), auth.end());
+        }
 
         if (!_queued_text_concat.empty()) {
             assembled = detail::append_text_trailer(std::move(assembled), std::span<const std::uint8_t>(_queued_text_concat));

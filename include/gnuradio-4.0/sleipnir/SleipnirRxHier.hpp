@@ -8,6 +8,7 @@
 #include <gnuradio-4.0/Port.hpp>
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/annotated.hpp>
+#include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
 #include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
@@ -45,9 +46,10 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
     gr::Annotated<std::string,              "local_callsign",       gr::Doc<"This station callsign">>                  local_callsign       = std::string("N0CALL");
     gr::Annotated<bool,                     "require_signatures",   gr::Doc<"Reject unsigned superframes">>            require_signatures   = false;
     gr::Annotated<gr::Tensor<std::uint8_t>, "mac_key",              gr::Doc<"32-byte MAC key (empty = no check)">>    mac_key              = gr::Tensor<std::uint8_t>{};
+    gr::Annotated<std::string,              "public_key_store_path", gr::Doc<"Directory of {callsign}.pem public keys">> public_key_store_path = std::string("");
 
     GR_MAKE_REFLECTABLE(SleipnirRxHier, out, ldpc_decoded_in, status_out,
-                        local_callsign, require_signatures, mac_key);
+                        local_callsign, require_signatures, mac_key, public_key_store_path);
 
     std::vector<float>         _audio_buf{};
     std::size_t                _audio_read{0UZ};
@@ -56,6 +58,7 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
     bool                       _sync_detected{false};
     bool                       _has_audio{false};
     bool                       _locked{false};
+    bool                       _signature_valid{false};
     int                        _consecutive_losses{0};
     std::vector<std::uint8_t>  _rx_buf{};
     detail::OpusVoiceDecoder   _decoder{};
@@ -68,13 +71,14 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
 
     void stop() noexcept { _decoder.reset(); }
 
-    void publishStatus(float fer, gr::Size_t errors, gr::Size_t total, bool sync) noexcept
+    void publishStatus(float fer, gr::Size_t errors, gr::Size_t total, bool sync, bool signature_valid) noexcept
     {
         gr::property_map body;
-        body[gr::convert_string_domain(std::string_view("fer"))]           = gr::pmt::Value(fer);
-        body[gr::convert_string_domain(std::string_view("frame_errors"))]  = gr::pmt::Value(errors);
-        body[gr::convert_string_domain(std::string_view("total_frames"))]  = gr::pmt::Value(total);
-        body[gr::convert_string_domain(std::string_view("sync_detected"))] = gr::pmt::Value(sync);
+        body[gr::convert_string_domain(std::string_view("fer"))]             = gr::pmt::Value(fer);
+        body[gr::convert_string_domain(std::string_view("frame_errors"))]    = gr::pmt::Value(errors);
+        body[gr::convert_string_domain(std::string_view("total_frames"))]    = gr::pmt::Value(total);
+        body[gr::convert_string_domain(std::string_view("sync_detected"))]   = gr::pmt::Value(sync);
+        body[gr::convert_string_domain(std::string_view("signature_valid"))] = gr::pmt::Value(signature_valid);
         gr::Message msg;
         msg.cmd  = gr::message::Command::Notify;
         msg.data = std::move(body);
@@ -149,13 +153,78 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
                 _locked             = true;
                 _consecutive_losses = 0;
             }
+            if (detail::looksLikeSignedSuperframe(window)) {
+                _locked             = true;
+                _consecutive_losses = 0;
+            }
         };
 
         if (!_locked) {
             realign();
         }
 
-        while (cursor + frame_sz <= _rx_buf.size()) {
+        while (cursor < _rx_buf.size()) {
+            const auto remaining = std::span<const std::uint8_t>(_rx_buf).subspan(cursor);
+
+            if (detail::looksLikeSignedSuperframe(remaining)) {
+                const auto auth  = remaining.first(detail::AUTH_FRAME_SIZE);
+                const auto voice = detail::signedSuperframeVoiceBytes(remaining);
+                const std::string sender = voice.size() >= detail::VOICE_FRAME_SIZE
+                    ? detail::extractCallsignMarker(voice.first(detail::VOICE_FRAME_SIZE))
+                    : std::string{};
+                const bool valid = detail::verifyAuthFrame(
+                    auth, voice,
+                    std::string_view(static_cast<std::string>(public_key_store_path)),
+                    sender);
+                _signature_valid    = valid;
+                sync                = true;
+                _sync_detected      = true;
+                _locked             = true;
+                _consecutive_losses = 0;
+                ++_total_frames_received; // auth frame
+
+                const bool accept = (!require_signatures) || valid;
+                if (!accept) {
+                    _frame_error_count = static_cast<gr::Size_t>(
+                        static_cast<std::size_t>(_frame_error_count) + detail::VOICE_FRAMES_PER_SF);
+                    errors += detail::VOICE_FRAMES_PER_SF;
+                    _total_frames_received = static_cast<gr::Size_t>(
+                        static_cast<std::size_t>(_total_frames_received) + detail::VOICE_FRAMES_PER_SF);
+                    cursor += detail::SIGNED_SUPERFRAME_SIZE;
+                    continue;
+                }
+
+                for (std::size_t f = 0UZ; f < detail::VOICE_FRAMES_PER_SF; ++f) {
+                    const auto frame = voice.subspan(f * frame_sz, frame_sz);
+                    ++_total_frames_received;
+                    if (frame[0] != detail::FRAME_TYPE_VOICE) {
+                        ++_frame_error_count;
+                        ++errors;
+                        appendPlcFrame();
+                        continue;
+                    }
+                    appendDecodedFrame(frame.subspan(1UZ, detail::OPUS_STORED_BYTES));
+                }
+                cursor += detail::SIGNED_SUPERFRAME_SIZE;
+                continue;
+            }
+
+            if (require_signatures) {
+                _signature_valid = false;
+                if (remaining.size() >= frame_sz) {
+                    ++_frame_error_count;
+                    ++errors;
+                    ++_total_frames_received;
+                    cursor += frame_sz;
+                    continue;
+                }
+                break;
+            }
+
+            if (cursor + frame_sz > _rx_buf.size()) {
+                break;
+            }
+
             std::span<const std::uint8_t> frame(_rx_buf.data() + cursor, frame_sz);
 
             if (detail::isSyncFrame(frame) || detail::syncWordMatch(frame)) {
@@ -197,7 +266,8 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
         if (cursor > 0UZ) {
             _rx_buf.erase(_rx_buf.begin(), _rx_buf.begin() + static_cast<std::ptrdiff_t>(cursor));
         }
-        if (!_locked && _rx_buf.size() > detail::kSyncWordBytes - 1UZ) {
+        const bool maybe_partial_signed = !_rx_buf.empty() && ((_rx_buf.size() % frame_sz) != 0UZ);
+        if (!maybe_partial_signed && !_locked && _rx_buf.size() > detail::kSyncWordBytes - 1UZ) {
             _rx_buf.erase(_rx_buf.begin(),
                           _rx_buf.end() - static_cast<std::ptrdiff_t>(detail::kSyncWordBytes - 1UZ));
         }
@@ -207,7 +277,7 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
                 / static_cast<float>(static_cast<std::size_t>(_total_frames_received))
             : 0.0F;
 
-        publishStatus(fer, _frame_error_count, _total_frames_received, sync || _sync_detected);
+        publishStatus(fer, _frame_error_count, _total_frames_received, sync || _sync_detected, _signature_valid);
         (void)errors;
     }
 

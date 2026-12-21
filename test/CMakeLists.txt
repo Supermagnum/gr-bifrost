@@ -15,6 +15,7 @@ endfunction()
 
 gr_sleipnir4_add_ut(qa_SuperframeAssembler)
 gr_sleipnir4_add_ut(qa_SuperframeParser)
+gr_sleipnir4_add_ut(qa_SuperframeSigning)
 gr_sleipnir4_add_ut(qa_TextMessageAssembler)
 gr_sleipnir4_add_ut(qa_TextMessageParser)
 gr_sleipnir4_add_ut(qa_SleipnirTxHier)

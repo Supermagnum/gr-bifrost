@@ -17,11 +17,13 @@ namespace gnuradio4::sleipnir::detail {
 inline constexpr std::uint64_t SYNC_PATTERN           = 0xDEADBEEFCAFEBABEULL;
 inline constexpr std::size_t   VOICE_FRAME_SIZE        = 49UZ; // bytes
 inline constexpr std::size_t   SYNC_FRAME_SIZE         = 49UZ; // bytes
+inline constexpr std::size_t   AUTH_FRAME_SIZE         = 64UZ; // bytes: full ECDSA r||s
 inline constexpr std::size_t   OPUS_BYTES_PER_FRAME    = 40UZ; // bytes (input)
 inline constexpr std::size_t   OPUS_STORED_BYTES       = 39UZ; // bytes stored in frame (bytes 1-39)
 inline constexpr std::size_t   MAC_BYTES               = 8UZ;  // truncated MAC in voice frame
 inline constexpr std::size_t   FRAMES_PER_SUPERFRAME   = 25UZ;
 inline constexpr std::size_t   VOICE_FRAMES_PER_SF     = 24UZ;
+inline constexpr std::size_t   SIGNED_SUPERFRAME_SIZE  = AUTH_FRAME_SIZE + VOICE_FRAMES_PER_SF * VOICE_FRAME_SIZE;
 inline constexpr std::uint8_t  FRAME_TYPE_VOICE        = 0x00U;
 inline constexpr std::uint8_t  FRAME_TYPE_SYNC         = 0xFFU;
 
@@ -127,6 +129,26 @@ inline bool hasCallsignMarker(std::span<const std::uint8_t> frame,
         }
     }
     return true;
+}
+
+// Signed superframe layout: 64-byte auth (ECDSA r||s) followed by 24 x 49-byte voice frames.
+// Detection uses the unique size (1240 bytes; 1240 % 49 != 0).
+inline bool looksLikeSignedSuperframe(std::span<const std::uint8_t> data) noexcept
+{
+    if (data.size() < SIGNED_SUPERFRAME_SIZE) {
+        return false;
+    }
+    // Unsigned voice/sync PDUs are always a multiple of 49 bytes. A 64-byte
+    // auth prefix makes a complete signed superframe 1240 bytes (1240 % 49 != 0).
+    return (data.size() % VOICE_FRAME_SIZE) != 0UZ;
+}
+
+inline std::span<const std::uint8_t> signedSuperframeVoiceBytes(std::span<const std::uint8_t> data) noexcept
+{
+    if (data.size() < SIGNED_SUPERFRAME_SIZE) {
+        return {};
+    }
+    return data.subspan(AUTH_FRAME_SIZE, VOICE_FRAMES_PER_SF * VOICE_FRAME_SIZE);
 }
 
 // Helper: assemble 24 voice frames + optional sync/auth frame into a flat byte vector.

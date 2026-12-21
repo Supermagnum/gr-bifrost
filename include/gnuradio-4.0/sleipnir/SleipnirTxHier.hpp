@@ -8,6 +8,7 @@
 #include <gnuradio-4.0/Port.hpp>
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/annotated.hpp>
+#include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
 #include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
@@ -98,12 +99,20 @@ struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
 
         // Sync frames are used when signing is disabled; signed Frame 0 is the
         // documented sync marker when enable_signing is true.
-        const bool prepend_sync = static_cast<bool>(enable_signing) == false;
+        const bool signing      = static_cast<bool>(enable_signing);
+        const bool prepend_sync = signing == false;
         auto assembled = detail::assembleFrames(
             std::span<const std::uint8_t>(opus_data_960),
             std::string_view(static_cast<std::string>(callsign)),
             prepend_sync,
             _superframe_counter);
+
+        if (signing) {
+            const auto auth = detail::buildAuthFrame(
+                std::span<const std::uint8_t>(assembled),
+                std::string_view(static_cast<std::string>(private_key_path)));
+            assembled.insert(assembled.begin(), auth.begin(), auth.end());
+        }
 
         ++_superframe_counter;
 

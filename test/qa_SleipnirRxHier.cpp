@@ -348,7 +348,7 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 2},
             {"frame_size_samples", kFss},
-            {"enable_signing", true}}}; // no sync prepended; voice frames only
+            {"enable_signing", true}}}; // auth frame prepended; no sync frame
         tx.init(std::make_shared<gr::Sequence>());
         tx.start();
 
@@ -378,7 +378,12 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         rx._audio_read = 0UZ;
 
         // Corrupt the first voice frame type so RX treats it as lost.
-        bytes[0] = 0x42U;
+        // Signed TX prepends a 64-byte auth frame; the first voice frame follows it.
+        const std::size_t voice0 = sleipnir_detail::looksLikeSignedSuperframe(
+                                       std::span<const std::uint8_t>(bytes.data(), bytes.size()))
+            ? sleipnir_detail::AUTH_FRAME_SIZE
+            : 0UZ;
+        bytes[voice0] = 0x42U;
         rx.handleLdpcDecodedPdu(makeDecodedPdu(std::move(bytes)));
         expect(rx.availableAudio() >= static_cast<std::size_t>(kFss));
         expect(rms(rx._audio_buf) > 1.0e-4)
