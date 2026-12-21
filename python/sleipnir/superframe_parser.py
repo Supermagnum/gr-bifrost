@@ -29,13 +29,21 @@ class SuperframeParser:
         self.total_frames_received = 0
         self._sync_detected = False
 
-    def parse(self, pdu_bytes: bytes) -> Tuple[bytes, Dict[str, object], List[bytes]]:
+    def parse(
+        self,
+        pdu_bytes: bytes,
+        expected_bytes: bytes | None = None,
+    ) -> Tuple[bytes, Dict[str, object], List[bytes]]:
         """
         Parse superframe pdu. Returns ``(opus_aggregate, status_dict, text_frames)``.
         ``opus_aggregate`` concatenates OPUS_STORED_BYTES (39) payload bytes per good voice frame.
 
         ``text_frames`` is a list of 64-byte chunks from an optional TEXT trailer
         (matches the C++ SuperframeParser ``text_frame_out`` path).
+
+        When ``expected_bytes`` is given, a frame is lost if the recovered 49-byte
+        payload differs from the transmitted frame, not only if the type byte is
+        wrong. The on-air 49-byte layout has no CRC field.
         """
         if self.require_signatures:
             raise NotImplementedError(
@@ -48,6 +56,11 @@ class SuperframeParser:
         text_frames: List[bytes] = frame_format.iter_text_frames(text_concat)
         raw = voice_flat
         frame_sz = frame_format.VOICE_FRAME_SIZE
+        expected_flat = b""
+        if expected_bytes is not None:
+            expected_flat, _expected_text = frame_format.split_voice_and_text_trailer(
+                bytes(expected_bytes)
+            )
 
         if not raw or len(raw) % frame_sz != 0:
             fer = (
@@ -69,15 +82,25 @@ class SuperframeParser:
 
         for fi in range(nf):
             chunk = raw[fi * frame_sz : (fi + 1) * frame_sz]
+            expected_chunk = b""
+            if expected_flat:
+                start = fi * frame_sz
+                expected_chunk = expected_flat[start : start + frame_sz]
 
-            if self.enable_sync_detection and frame_format.is_sync_frame(chunk):
+            payload_mismatch = expected_bytes is not None and chunk != expected_chunk
+
+            if (
+                not payload_mismatch
+                and self.enable_sync_detection
+                and frame_format.is_sync_frame(chunk)
+            ):
                 sync_this_call = True
                 self._sync_detected = True
                 self.total_frames_received += 1
                 continue
 
             self.total_frames_received += 1
-            if chunk[0] != frame_format.FRAME_TYPE_VOICE:
+            if payload_mismatch or chunk[0] != frame_format.FRAME_TYPE_VOICE:
                 self.frame_error_count += 1
                 errors_this_call += 1
                 continue

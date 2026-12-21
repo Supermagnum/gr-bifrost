@@ -18,11 +18,20 @@ SNR sweep: -5 dB to +15 dB in 1 dB steps per scenario.
 Frequency offsets: 0 Hz on the base sweep, plus +/-100, +/-500 and +/-1000 Hz.
 
 Quality metrics:
-  - FER from the Python SuperframeParser after a QPSK symbol channel.
-  - PESQ (ITU-T P.862) and STOI on Opus-decoded PCM versus the clean reference.
+  - FER from comparing recovered 49-byte frame payloads with the transmitted
+    frames. The on-air layout has no CRC field, so the harness uses TX/RX byte
+    compare rather than the parser type-byte check.
+  - BER over the same compared frame bits.
+  - PESQ (ITU-T P.862) and STOI on Opus-decoded PCM versus the speech reference.
+
+Default reference:
+    tests/itu_speech_ref.wav -- LJ Speech LJ001-0001, resampled to 48 kHz mono.
+    Source: https://keithito.com/LJ-Speech-Dataset/ (clip LJ001-0001.wav)
+    License: public domain (LibriVox / LJ Speech Dataset). See tests/itu_speech_ref.SOURCE.txt.
+    tests/clean_pulse_60s.wav is retained for other uses and is not the default.
 
 Usage:
-    python3 test_itu_vhf_channel.py [--ref tests/clean_pulse_60s.wav] [--out results/]
+    python3 test_itu_vhf_channel.py [--ref tests/itu_speech_ref.wav] [--out results/]
     python3 test_itu_vhf_channel.py --scenario 1 --snr_min 0 --snr_max 10
 """
 
@@ -81,7 +90,7 @@ VOICE_FRAME_SIZE = 49
 DEFAULT_FREQ_OFFSETS_HZ = (0, 100, -100, 500, -500, 1000, -1000)
 CHANNEL_SYMBOL_RATE_HZ = 48000.0
 HERE = Path(__file__).resolve().parent
-DEFAULT_REF = HERE / "clean_pulse_60s.wav"
+DEFAULT_REF = HERE / "itu_speech_ref.wav"
 
 
 # ---------------------------------------------------------------------------
@@ -460,6 +469,9 @@ class SleipnirChainStub:
             "frame_error_rate": 1.0,
             "frame_errors": 0,
             "total_frames": 0,
+            "ber": 1.0,
+            "bit_errors": 0,
+            "total_bits": 0,
             "sync_detected": False,
         }
         return decoded, stats
@@ -505,11 +517,21 @@ class SleipnirChain:
             chunk = audio[i * OPUS_FRAME_SAMPLES : (i + 1) * OPUS_FRAME_SAMPLES]
             packets.append(self.codec.encode(chunk))
 
+        # Superframes carry 24 voice packets. Pad a trailing partial group with
+        # encoded silence so every Opus frame of the reference is transmitted.
+        n_pad = (-len(packets)) % VOICE_FRAMES_PER_SF
+        if n_pad:
+            silence = np.zeros(OPUS_FRAME_SAMPLES, dtype=np.float32)
+            for _ in range(n_pad):
+                packets.append(self.codec.encode(silence))
+
         n_sf = len(packets) // VOICE_FRAMES_PER_SF
         decoded_chunks: List[np.ndarray] = []
         last_sync = False
         scenario = scenario or SCENARIOS[0]
         last_gain = 1.0 + 0.0j
+        bit_errors = 0
+        total_bits = 0
 
         for blk in range(n_sf):
             group = packets[blk * VOICE_FRAMES_PER_SF : (blk + 1) * VOICE_FRAMES_PER_SF]
@@ -522,27 +544,35 @@ class SleipnirChain:
             )
             rx_eq, last_gain = equalize_from_sync(rx, assembled, last_gain, CHANNEL_SYMBOL_RATE_HZ)
             recovered = qpsk_to_bytes(rx_eq, len(assembled))
-            _opus_bytes, pstats, _text = self.parser.parse(recovered)
+            _opus_bytes, pstats, _text = self.parser.parse(recovered, expected_bytes=assembled)
             last_sync = bool(pstats.get("sync_detected", False))
 
             fsz = int(ff.VOICE_FRAME_SIZE)
-            pos = 0
+            n_tx = len(assembled) // fsz
             voice_seen = 0
-            while pos + fsz <= len(recovered) and voice_seen < VOICE_FRAMES_PER_SF:
-                fr = recovered[pos : pos + fsz]
-                pos += fsz
-                if ff.is_sync_frame(fr):
+            for fi in range(n_tx):
+                tx_fr = assembled[fi * fsz : (fi + 1) * fsz]
+                rx_fr = recovered[fi * fsz : (fi + 1) * fsz]
+                if len(rx_fr) < fsz:
+                    rx_fr = rx_fr.ljust(fsz, b"\x00")
+                xor = bytes(a ^ b for a, b in zip(tx_fr, rx_fr))
+                bit_errors += sum(int(b).bit_count() for b in xor)
+                total_bits += fsz * 8
+                payload_lost = rx_fr != tx_fr
+                if ff.is_sync_frame(tx_fr):
                     continue
                 voice_seen += 1
-                if int(fr[0]) != int(ff.FRAME_TYPE_VOICE):
+                if payload_lost or int(rx_fr[0]) != int(ff.FRAME_TYPE_VOICE):
                     decoded_chunks.append(self.codec.decode(None))
                     continue
-                pkt = bytes(fr[1 : 1 + int(ff.OPUS_STORED_BYTES)])
+                pkt = bytes(rx_fr[1 : 1 + int(ff.OPUS_STORED_BYTES)])
                 decoded_chunks.append(self.codec.decode(pkt))
             while voice_seen < VOICE_FRAMES_PER_SF:
                 decoded_chunks.append(self.codec.decode(None))
                 voice_seen += 1
 
+        if len(decoded_chunks) > n_frames:
+            decoded_chunks = decoded_chunks[:n_frames]
         decoded = (
             np.concatenate(decoded_chunks)
             if decoded_chunks
@@ -556,10 +586,14 @@ class SleipnirChain:
         total_frames = int(self.parser.total_frames_received)
         frame_errors = int(self.parser.frame_error_count)
         fer = float(frame_errors) / float(total_frames) if total_frames > 0 else 1.0
+        ber = float(bit_errors) / float(total_bits) if total_bits > 0 else 1.0
         stats = {
             "frame_error_rate": round(fer, 4),
             "frame_errors": frame_errors,
             "total_frames": total_frames,
+            "ber": round(ber, 6),
+            "bit_errors": bit_errors,
+            "total_bits": total_bits,
             "sync_detected": last_sync,
         }
         _ = rng
@@ -651,6 +685,9 @@ class TestResult:
     fer: float
     frame_errors: int
     total_frames: int
+    ber: float
+    bit_errors: int
+    total_bits: int
     sync_detected: bool
     pesq: Optional[float]
     stoi: Optional[float]
@@ -707,9 +744,9 @@ def run_sweep(
                 print(f"\n[{tag}] {scenario.description}")
                 print(f"  Model={scenario.model}  fd={scenario.doppler_hz} Hz  "
                       f"K={scenario.k_factor_db} dB  df={freq_offset_hz} Hz")
-                print(f"  {'SNR':>5}  {'FER':>7}  {'PESQ':>6}  {'STOI':>6}  "
+                print(f"  {'SNR':>5}  {'FER':>7}  {'BER':>8}  {'PESQ':>6}  {'STOI':>6}  "
                       f"{'ActSNR':>7}  {'Sync':>5}")
-                print(f"  {'-'*5}  {'-'*7}  {'-'*6}  {'-'*6}  {'-'*7}  {'-'*5}")
+                print(f"  {'-'*5}  {'-'*7}  {'-'*8}  {'-'*6}  {'-'*6}  {'-'*7}  {'-'*5}")
 
                 for snr_db in snr_range:
                     t0 = time.monotonic()
@@ -740,6 +777,9 @@ def run_sweep(
                         fer=stats["frame_error_rate"],
                         frame_errors=stats["frame_errors"],
                         total_frames=stats["total_frames"],
+                        ber=stats["ber"],
+                        bit_errors=stats["bit_errors"],
+                        total_bits=stats["total_bits"],
                         sync_detected=stats["sync_detected"],
                         pesq=pesq_val,
                         stoi=stoi_val,
@@ -753,7 +793,8 @@ def run_sweep(
                         stoi_str = f"{stoi_val:6.3f}" if stoi_val is not None else "   n/a"
                         sync_str = "YES" if stats["sync_detected"] else "NO "
                         print(f"  {snr_db:>5}  {stats['frame_error_rate']:>7.4f}  "
-                              f"{pesq_str}  {stoi_str}  {actual_snr:>7.2f}  {sync_str:>5}")
+                              f"{stats['ber']:>8.6f}  {pesq_str}  {stoi_str}  "
+                              f"{actual_snr:>7.2f}  {sync_str:>5}")
     finally:
         if hasattr(chain, "close"):
             chain.close()
