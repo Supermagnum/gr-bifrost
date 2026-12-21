@@ -29,7 +29,7 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SuperframeParser)
 /**
  * SuperframeParser — pure message-to-message block (no stream ports).
  *
- * Input  (ldpc_decoded_in): gr::Message with pdu_bytes (49-byte-aligned voice/sync
+ * Input  (ldpc_decoded_in): gr::Message with pdu_bytes (48-byte-aligned voice/sync
  *                           payloads, optional 64-byte auth prefix, optional TEXT trailer).
  * Output (opus_frames_out): recovered Opus data (voice frames).
  * Output (status_out): fer (float), frame_errors, total_frames, sync_detected,
@@ -42,7 +42,7 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SuperframeParser)
  *   FER = frame_error_count / total_frames_received
  */
 struct SuperframeParser : gr::Block<SuperframeParser> {
-    using Description = gr::Doc<"Parse superframe PDU (N x 49 bytes) into Opus PDU and status.">;
+    using Description = gr::Doc<"Parse superframe PDU (N x 48 bytes) into Opus PDU and status.">;
 
     gr::MsgPortIn  ldpc_decoded_in{};
     gr::MsgPortOut opus_frames_out{};
@@ -134,7 +134,7 @@ struct SuperframeParser : gr::Block<SuperframeParser> {
         std::span<const std::uint8_t> text_part{};
         detail::split_voice_and_text_trailer(raw, &voice_part, &text_part);
 
-        const std::size_t frame_sz = detail::VOICE_FRAME_SIZE; // 49
+        const std::size_t frame_sz = detail::VOICE_FRAME_SIZE; // 48
 
         if (voice_part.empty() && _rx_buf.empty()) {
             return;
@@ -213,7 +213,7 @@ struct SuperframeParser : gr::Block<SuperframeParser> {
                 for (std::size_t f = 0UZ; f < detail::VOICE_FRAMES_PER_SF; ++f) {
                     const auto frame = voice.subspan(f * frame_sz, frame_sz);
                     ++total_frames_received;
-                    if (frame[0] != detail::FRAME_TYPE_VOICE) {
+                    if (frame[0] != detail::FRAME_TYPE_VOICE || !detail::checkFrameCrc(frame)) {
                         ++frame_error_count;
                         ++errors_this_call;
                         continue;
@@ -245,7 +245,8 @@ struct SuperframeParser : gr::Block<SuperframeParser> {
 
             std::span<const std::uint8_t> frame(_rx_buf.data() + cursor, frame_sz);
 
-            if (enable_sync_detection && (detail::isSyncFrame(frame) || detail::syncWordMatch(frame))) {
+            if (enable_sync_detection && (detail::isSyncFrame(frame) || detail::syncWordMatch(frame))
+                && detail::checkFrameCrc(frame)) {
                 sync_this_call      = true;
                 _sync_detected      = true;
                 _locked             = true;
@@ -263,7 +264,7 @@ struct SuperframeParser : gr::Block<SuperframeParser> {
 
             ++total_frames_received;
 
-            if (frame[0] != detail::FRAME_TYPE_VOICE) {
+            if (frame[0] != detail::FRAME_TYPE_VOICE || !detail::checkFrameCrc(frame)) {
                 ++frame_error_count;
                 ++errors_this_call;
                 ++_consecutive_losses;

@@ -242,7 +242,7 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
         expect(pdu != nullptr);
         if (pdu) {
             expect(pdu->size() == sleipnir_detail::SIGNED_SUPERFRAME_SIZE)
-                << "signed superframe must be 64 + 24*49 bytes, got " << pdu->size();
+                << "signed superframe must be 64 + 24*48 bytes, got " << pdu->size();
             expect(sleipnir_detail::looksLikeSignedSuperframe(
                 std::span<const std::uint8_t>(pdu->data(), pdu->size())));
             expect(!sleipnir_detail::isSyncFrame(std::span<const std::uint8_t>(pdu->data(), pdu->size())))

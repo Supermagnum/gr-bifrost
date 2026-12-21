@@ -101,7 +101,11 @@ std::vector<std::uint8_t> buildValidFrames(std::size_t n_frames, std::uint8_t fi
 {
     std::vector<std::uint8_t> buf(n_frames * sleipnir_detail::VOICE_FRAME_SIZE, fill);
     for (std::size_t f = 0UZ; f < n_frames; ++f) {
-        buf[f * sleipnir_detail::VOICE_FRAME_SIZE] = sleipnir_detail::FRAME_TYPE_VOICE;
+        auto frame = std::span<std::uint8_t>(buf.data() + f * sleipnir_detail::VOICE_FRAME_SIZE,
+                                            sleipnir_detail::VOICE_FRAME_SIZE);
+        frame[0] = sleipnir_detail::FRAME_TYPE_VOICE;
+        frame[sleipnir_detail::FRAME_VERSION_OFFSET] = sleipnir_detail::FRAME_FORMAT_VERSION;
+        sleipnir_detail::appendFrameCrc(frame);
     }
     return buf;
 }

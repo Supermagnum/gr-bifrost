@@ -160,11 +160,12 @@ Combine both methods:
 If periodic sync frames are implemented:
 
 ```
-Sync Frame Payload (49 bytes, same as voice frame):
+Sync Frame Payload (48 bytes, same as voice frame; format version 2):
 - Bytes 0-7:   Sync pattern (64 bits, fixed value, unencrypted)
-- Bytes 8-40:  Payload (33 bytes): superframe counter + frame counter + padding
-               (encrypted if encryption enabled, plaintext otherwise)
-- Bytes 41-48: MAC (8 bytes, truncated from 16-byte Poly1305 tag)
+- Bytes 8-11:  Superframe counter (big-endian)
+- Bytes 12-44: Reserved / payload padding
+- Byte 45:     Format version (2)
+- Bytes 46-47: CRC-16/CCITT-FALSE over bytes 0-45
 ```
 
 **Sync Pattern**: Fixed 64-bit value (e.g., `0xDEADBEEFCAFEBABE`)

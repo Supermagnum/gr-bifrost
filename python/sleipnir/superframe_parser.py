@@ -41,9 +41,9 @@ class SuperframeParser:
         ``text_frames`` is a list of 64-byte chunks from an optional TEXT trailer
         (matches the C++ SuperframeParser ``text_frame_out`` path).
 
-        When ``expected_bytes`` is given, a frame is lost if the recovered 49-byte
-        payload differs from the transmitted frame, not only if the type byte is
-        wrong. The on-air 49-byte layout has no CRC field.
+        A frame is lost if CRC-16 fails, the type byte is wrong, or an optional
+        ``expected_bytes`` payload compare does not match. LDPC decode failures
+        are presented as invalid frames by the decoder.
         """
         if self.require_signatures:
             raise NotImplementedError(
@@ -88,9 +88,11 @@ class SuperframeParser:
                 expected_chunk = expected_flat[start : start + frame_sz]
 
             payload_mismatch = expected_bytes is not None and chunk != expected_chunk
+            crc_ok = frame_format.check_frame_crc(chunk)
 
             if (
                 not payload_mismatch
+                and crc_ok
                 and self.enable_sync_detection
                 and frame_format.is_sync_frame(chunk)
             ):
@@ -100,7 +102,7 @@ class SuperframeParser:
                 continue
 
             self.total_frames_received += 1
-            if payload_mismatch or chunk[0] != frame_format.FRAME_TYPE_VOICE:
+            if payload_mismatch or (not crc_ok) or chunk[0] != frame_format.FRAME_TYPE_VOICE:
                 self.frame_error_count += 1
                 errors_this_call += 1
                 continue

@@ -128,6 +128,8 @@ struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
         gr::property_map body;
         body[gr::convert_string_domain(std::string_view("pdu_bytes"))]
             = gr::pmt::Value(gr::Tensor<std::uint8_t>(std::move(assembled)));
+        body[gr::convert_string_domain(std::string_view("ldpc_coded"))]
+            = gr::pmt::Value(static_cast<bool>(enable_ldpc));
         gr::Message msg;
         msg.cmd  = gr::message::Command::Notify;
         msg.data = std::move(body);

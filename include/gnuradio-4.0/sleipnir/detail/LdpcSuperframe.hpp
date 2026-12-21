@@ -44,11 +44,11 @@ struct SuperframeLdpcCodec {
     }
 };
 
-inline std::vector<std::uint8_t> encodeVoiceOrSyncFrame(std::span<const std::uint8_t> frame49, const LdpcMatrix& voice)
+inline std::vector<std::uint8_t> encodeVoiceOrSyncFrame(std::span<const std::uint8_t> frame48, const LdpcMatrix& voice)
 {
     std::vector<std::uint8_t> info(kLdpcVoiceInfoBytes, 0U);
-    const std::size_t n = std::min(frame49.size(), kLdpcVoiceInfoBytes);
-    std::copy_n(frame49.begin(), n, info.begin());
+    const std::size_t n = std::min(frame48.size(), kLdpcVoiceInfoBytes);
+    std::copy_n(frame48.begin(), n, info.begin());
     return ldpcEncodeBytes(info, voice);
 }
 
@@ -121,7 +121,7 @@ inline SuperframeLdpcDecode ldpcDecodeSuperframeLlrs(std::span<const float> llrs
         const auto dec = ldpcDecodeSoft(llrs.subspan(cursor, voice_llr), codec.voice, max_iter);
         std::array<std::uint8_t, VOICE_FRAME_SIZE> frame{};
         if (dec.success) {
-            const std::size_t copy_n = std::min(dec.info_bytes.size(), kLdpcVoiceInfoBytes);
+            const std::size_t copy_n = std::min({dec.info_bytes.size(), kLdpcVoiceInfoBytes, VOICE_FRAME_SIZE});
             std::copy_n(dec.info_bytes.begin(), copy_n, frame.begin());
         } else {
             frame[0] = 0x42U; // not a voice or sync type; RX/parser treat this as lost

@@ -34,7 +34,7 @@ class VoiceFrameBuilder:
     RESERVED_BYTES = 0  # 0 bits (removed to fit 48-byte payload)
     # Adjusted for actual LDPC matrix: 386 bits input (49 bytes)
     # Original spec: 384 bits (48 bytes), but matrix requires 386 bits
-    TOTAL_PAYLOAD_BYTES = 49  # 386 bits (matches ldpc_voice_576_384.alist which needs 386 bits input)
+    TOTAL_PAYLOAD_BYTES = 48  # 384 bits; matches ldpc_voice_576_384.alist k=384 and CRC-16 layout
     
     # Frame type indicators (in first byte of data field)
     FRAME_TYPE_VOICE = 0x00
@@ -83,7 +83,7 @@ class VoiceFrameBuilder:
             frame_type: Frame type (FRAME_TYPE_VOICE)
 
         Returns:
-            49-byte payload ready for LDPC encoding (386 bits for voice matrix)
+            48-byte payload ready for LDPC encoding (384 bits for voice matrix)
         """
         # Accept 40-byte input, truncate/pad to fit payload
         if len(data) > self.OPUS_BYTES:

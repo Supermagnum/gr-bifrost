@@ -220,7 +220,7 @@ const suite<"SuperframeAssembler"> SuperframeAssemblerSuite = [] {
         if (pdu) {
             // Output should be exactly 24 voice frames (no extra auth frame).
             expect(pdu->size() == 24UZ * sleipnir_detail::VOICE_FRAME_SIZE)
-                << "without signing, output should be 24 x 49 = 1176 bytes";
+                << "without signing, output should be 24 x 48 = 1152 bytes";
             // First byte of first frame should be FRAME_TYPE_VOICE (0x00), not auth.
             expect((*pdu)[0] == sleipnir_detail::FRAME_TYPE_VOICE)
                 << "first frame must be a voice frame when signing is disabled";

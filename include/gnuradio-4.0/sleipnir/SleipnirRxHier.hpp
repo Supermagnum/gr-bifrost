@@ -148,15 +148,29 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
                 return;
             }
             std::span<const std::uint8_t> raw_in(tensor->data(), tensor->size());
-            const bool coded_unsigned = (raw_in.size() % detail::kLdpcVoiceCodedBytes) == 0UZ
-                && raw_in.size() >= detail::kLdpcVoiceCodedBytes
-                && (raw_in.size() % detail::VOICE_FRAME_SIZE) != 0UZ;
-            const bool coded_signed = detail::looksLikeCodedSignedSuperframeBytes(raw_in.size())
-                && (raw_in.size() % detail::VOICE_FRAME_SIZE) != 0UZ;
-            if (enable_ldpc && (coded_unsigned || coded_signed)) {
+            bool ldpc_coded_flag = false;
+            const auto coded_key = gr::convert_string_domain(std::string_view("ldpc_coded"));
+            const auto coded_it  = body.find(coded_key);
+            if (coded_it != body.end()) {
+                if (const auto* flag = coded_it->second.get_if<bool>()) {
+                    ldpc_coded_flag = *flag;
+                }
+            }
+            const std::size_t coded_unsigned_sync =
+                (1UZ + detail::VOICE_FRAMES_PER_SF) * detail::kLdpcVoiceCodedBytes;
+            const std::size_t coded_unsigned_nosync =
+                detail::VOICE_FRAMES_PER_SF * detail::kLdpcVoiceCodedBytes;
+            const std::size_t coded_signed_size =
+                detail::kLdpcAuth64CodedBytes
+                + detail::VOICE_FRAMES_PER_SF * detail::kLdpcVoiceCodedBytes;
+            const bool coded_unsigned = raw_in.size() == coded_unsigned_sync
+                || raw_in.size() == coded_unsigned_nosync;
+            const bool coded_signed = raw_in.size() == coded_signed_size;
+            if (enable_ldpc && (ldpc_coded_flag || coded_unsigned || coded_signed)) {
                 auto hard = detail::bytesToHardLlrs(raw_in, raw_in.size() * 8UZ);
                 auto dec = detail::ldpcDecodeSuperframeLlrs(
-                    hard, coded_signed, _ldpc, static_cast<int>(ldpc_max_iterations));
+                    hard, coded_signed || (ldpc_coded_flag && detail::looksLikeCodedSignedSuperframeBytes(raw_in.size())),
+                    _ldpc, static_cast<int>(ldpc_max_iterations));
                 decoded_frames = std::move(dec.frames);
             } else {
                 decoded_frames.assign(raw_in.begin(), raw_in.end());
@@ -233,7 +247,7 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
                 for (std::size_t f = 0UZ; f < detail::VOICE_FRAMES_PER_SF; ++f) {
                     const auto frame = voice.subspan(f * frame_sz, frame_sz);
                     ++_total_frames_received;
-                    if (frame[0] != detail::FRAME_TYPE_VOICE) {
+                    if (frame[0] != detail::FRAME_TYPE_VOICE || !detail::checkFrameCrc(frame)) {
                         ++_frame_error_count;
                         ++errors;
                         appendPlcFrame();
@@ -263,7 +277,7 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
 
             std::span<const std::uint8_t> frame(_rx_buf.data() + cursor, frame_sz);
 
-            if (detail::isSyncFrame(frame) || detail::syncWordMatch(frame)) {
+            if ((detail::isSyncFrame(frame) || detail::syncWordMatch(frame)) && detail::checkFrameCrc(frame)) {
                 sync                = true;
                 _sync_detected      = true;
                 _locked             = true;
@@ -281,7 +295,7 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
 
             ++_total_frames_received;
 
-            if (frame[0] != detail::FRAME_TYPE_VOICE) {
+            if (frame[0] != detail::FRAME_TYPE_VOICE || !detail::checkFrameCrc(frame)) {
                 ++_frame_error_count;
                 ++errors;
                 ++_consecutive_losses;

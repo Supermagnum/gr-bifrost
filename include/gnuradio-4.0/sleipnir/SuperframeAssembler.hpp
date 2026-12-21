@@ -28,13 +28,13 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SuperframeAssembler)
  * Input  (opus_frames_in):  gr::Message carrying pdu_bytes Tensor<uint8_t> of
  *                           24 x 40 = 960 bytes of concatenated Opus frames.
  * Output (superframe_out):  gr::Message carrying pdu_bytes Tensor<uint8_t>
- *                           of assembled frame payloads (N x 49 bytes).
+ *                           of assembled frame payloads (N x 48 bytes).
  *
- * When enable_sync_frames is true, a 49-byte sync frame (carrying SYNC_PATTERN
+ * When enable_sync_frames is true, a 48-byte sync frame (carrying SYNC_PATTERN
  * 0xDEADBEEFCAFEBABE) is prepended to every superframe that falls on a
  * sync_frame_interval boundary (superframe_counter % sync_frame_interval == 0).
- * The result then has 25 x 49 = 1225 bytes; non-sync superframes have
- * 24 x 49 = 1176 bytes.
+ * The result then has 25 x 48 = 1200 bytes; non-sync superframes have
+ * 24 x 48 = 1152 bytes.
  *
  * Without signing the output never contains an auth/signature frame.
  * With enable_signing=true the first frame is a 64-byte ECDSA auth frame
@@ -43,10 +43,10 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SuperframeAssembler)
  *
  * When `text_frame_in` receives 64-byte TEXT frame PDUs before the next
  * `opus_frames_in` cycle, they are concatenated and appended after all
- * 49-byte voice/sync frames with a `TEXT` trailer (see `detail::append_text_trailer`).
+ * 48-byte voice/sync frames with a `TEXT` trailer (see `detail::append_text_trailer`).
  */
 struct SuperframeAssembler : gr::Block<SuperframeAssembler> {
-    using Description = gr::Doc<"Assemble Opus PDU (24x40 bytes) into superframe PDU (N x 49 bytes) with optional sync frames.">;
+    using Description = gr::Doc<"Assemble Opus PDU (24x40 bytes) into superframe PDU (N x 48 bytes) with optional sync frames.">;
 
     gr::MsgPortIn  opus_frames_in{};
     gr::MsgPortIn  text_frame_in{};

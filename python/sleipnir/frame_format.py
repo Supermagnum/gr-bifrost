@@ -6,11 +6,15 @@ from __future__ import annotations
 from typing import List
 
 SYNC_PATTERN: int = 0xDEADBEEFCAFEBABE
-VOICE_FRAME_SIZE: int = 49
-SYNC_FRAME_SIZE: int = 49
+VOICE_FRAME_SIZE: int = 48  # matches LDPC k=384
+SYNC_FRAME_SIZE: int = 48
 OPUS_BYTES_PER_FRAME: int = 40
 OPUS_STORED_BYTES: int = 39
-MAC_BYTES: int = 8
+MAC_BYTES: int = 6
+CRC16_BYTES: int = 2
+CRC16_OFFSET: int = 46
+FRAME_VERSION_OFFSET: int = 45
+FRAME_FORMAT_VERSION: int = 2  # version 1 was the 49-byte layout without CRC
 FRAMES_PER_SUPERFRAME: int = 25
 VOICE_FRAMES_PER_SF: int = 24
 FRAME_TYPE_VOICE: int = 0x00
@@ -138,17 +142,46 @@ def parse_text_frame(frame: bytes) -> dict | None:
     }
 
 
+def crc16_ccitt_false(data: bytes) -> int:
+    """CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, xorout 0."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            if crc & 0x8000:
+                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
+            else:
+                crc = (crc << 1) & 0xFFFF
+    return crc
+
+
+def append_frame_crc(frame: bytearray) -> None:
+    crc = crc16_ccitt_false(bytes(frame[:CRC16_OFFSET]))
+    frame[CRC16_OFFSET] = (crc >> 8) & 0xFF
+    frame[CRC16_OFFSET + 1] = crc & 0xFF
+
+
+def check_frame_crc(frame: bytes) -> bool:
+    if len(frame) < VOICE_FRAME_SIZE:
+        return False
+    got = (frame[CRC16_OFFSET] << 8) | frame[CRC16_OFFSET + 1]
+    return got == crc16_ccitt_false(frame[:CRC16_OFFSET])
+
+
 def build_voice_frame(opus_in: bytes, frame_num: int) -> bytes:
-    """Return 49-byte voice frame; opus_in should be exactly 40 bytes (padded externally)."""
+    """Return 48-byte voice frame; opus_in should be exactly 40 bytes (padded externally)."""
     buf = bytearray(VOICE_FRAME_SIZE)
     buf[0] = FRAME_TYPE_VOICE
     n = min(len(opus_in), OPUS_STORED_BYTES)
     buf[1 : 1 + n] = opus_in[:n]
+    buf[FRAME_VERSION_OFFSET] = FRAME_FORMAT_VERSION
+    append_frame_crc(buf)
+    _ = frame_num
     return bytes(buf)
 
 
 def build_sync_frame(superframe_counter: int) -> bytes:
-    """49-byte sync frame; pattern big-endian then counter BE at bytes 8-11."""
+    """48-byte sync frame; pattern big-endian then counter BE at bytes 8-11."""
     buf = bytearray(SYNC_FRAME_SIZE)
     pat = SYNC_PATTERN
     for i in range(8):
@@ -158,6 +191,8 @@ def build_sync_frame(superframe_counter: int) -> bytes:
     buf[9] = (c >> 16) & 0xFF
     buf[10] = (c >> 8) & 0xFF
     buf[11] = c & 0xFF
+    buf[FRAME_VERSION_OFFSET] = FRAME_FORMAT_VERSION
+    append_frame_crc(buf)
     return bytes(buf)
 
 
@@ -176,6 +211,7 @@ def embed_callsign_marker(frame: bytearray, callsign: str) -> None:
     n = min(len(callsign), 5)
     for i in range(5):
         frame[offset + i] = ord(callsign[i]) if i < n else ord(" ")
+    append_frame_crc(frame)
 
 
 def assemble_frames(

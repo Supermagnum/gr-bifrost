@@ -43,9 +43,12 @@ This direct calculation ensures accuracy, especially for voice-only tests where:
 
 Frames are counted as errors if they:
 1. Fail to parse (raise exceptions during parsing)
-2. Have corrupted MACs (suspicious patterns detected)
-3. Parse successfully but produce no output (no valid Opus/APRS/text data)
-4. Are misclassified as APRS/text in voice-only tests (frame_type byte corruption)
+2. Fail CRC-16 on the 48-byte voice/sync frame
+3. Fail LDPC decoding
+4. Have a type byte that is not voice after a successful CRC
+5. Have corrupted MACs (suspicious patterns detected)
+6. Parse successfully but produce no output (no valid Opus/APRS/text data)
+7. Are misclassified as APRS/text in voice-only tests (frame_type byte corruption)
 
 ## Implementation Details
 

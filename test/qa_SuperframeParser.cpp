@@ -223,7 +223,12 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
             std::vector<std::uint8_t> valid_frames(n * sleipnir_detail::VOICE_FRAME_SIZE, 0U);
             // Frame type 0x00 at byte 0 of each frame
             for (std::size_t i = 0UZ; i < n; ++i) {
-                valid_frames[i * sleipnir_detail::VOICE_FRAME_SIZE] = sleipnir_detail::FRAME_TYPE_VOICE;
+                auto frame = std::span<std::uint8_t>(
+                    valid_frames.data() + i * sleipnir_detail::VOICE_FRAME_SIZE,
+                    sleipnir_detail::VOICE_FRAME_SIZE);
+                frame[0] = sleipnir_detail::FRAME_TYPE_VOICE;
+                frame[sleipnir_detail::FRAME_VERSION_OFFSET] = sleipnir_detail::FRAME_FORMAT_VERSION;
+                sleipnir_detail::appendFrameCrc(frame);
             }
             parser.handleLdpcDecodedPdu(makePdu(valid_frames));
             // Drain the status message

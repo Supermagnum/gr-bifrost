@@ -18,10 +18,9 @@ SNR sweep: -5 dB to +15 dB in 1 dB steps per scenario.
 Frequency offsets: 0 Hz on the base sweep, plus +/-100, +/-500 and +/-1000 Hz.
 
 Quality metrics:
-  - FER from comparing recovered 49-byte frame payloads with the transmitted
-    frames. The on-air layout has no CRC field, so the harness uses TX/RX byte
-    compare rather than the parser type-byte check.
-  - BER over the same compared frame bits.
+  - FER from CRC-16 failures, LDPC decode failures, and type-byte checks on
+    recovered 48-byte frames.
+  - BER over compared recovered frame bits.
   - When LDPC is enabled: BER before LDPC on coded channel bits, BER after
     LDPC on recovered information bits. RX uses QPSK LLRs, not hard bits.
   - PESQ (ITU-T P.862) and STOI on Opus-decoded PCM versus the speech reference.
@@ -91,7 +90,7 @@ VOICE_FRAMES_PER_SF = 24
 OPUS_FRAME_SAMPLES = 1920
 OPUS_STORED_BYTES = 39
 OPUS_BYTES_PER_FRAME = 40
-VOICE_FRAME_SIZE = 49
+VOICE_FRAME_SIZE = 48
 DEFAULT_FREQ_OFFSETS_HZ = (0, 100, -100, 500, -500, 1000, -1000)
 CHANNEL_SYMBOL_RATE_HZ = 48000.0
 HERE = Path(__file__).resolve().parent
@@ -357,6 +356,7 @@ def equalize_from_sync(
     tx_bytes: bytes,
     last_gain: complex,
     sample_rate: float,
+    coded: bool = False,
 ) -> Tuple[np.ndarray, complex]:
     """Estimate carrier offset and complex gain from the known sync word."""
     from sleipnir import frame_format as ff
@@ -366,8 +366,13 @@ def equalize_from_sync(
     rx = rx[:n].copy()
     tx = tx[:n]
     gain = last_gain
-    if tx_bytes[:8] == ff.build_sync_frame(0)[:8] and n >= 32:
-        pilot_len = 196 if n >= 196 else 32
+    coded_air = bool(coded)
+    uncoded_sync = (not coded_air) and tx_bytes[:8] == ff.build_sync_frame(0)[:8]
+    if (uncoded_sync or coded_air) and n >= 32:
+        if coded_air:
+            pilot_len = min(n, 288)
+        else:
+            pilot_len = (VOICE_FRAME_SIZE * 4) if n >= (VOICE_FRAME_SIZE * 4) else 32
         pilot_rx = rx[:pilot_len]
         pilot_tx = tx[:pilot_len]
         t_p = np.arange(pilot_len, dtype=np.float64)
@@ -395,41 +400,43 @@ def equalize_from_sync(
             gain = np.vdot(pilot_tx, pilot_rx) / denom
         if abs(gain) < 1e-12:
             gain = 1.0 + 0.0j
-        rx = _track_frame_pilots(rx, tx_bytes)
+        rx = _track_frame_pilots(rx, tx_bytes, coded=coded_air)
         return rx, gain
     if abs(gain) < 1e-12:
         gain = 1.0 + 0.0j
     return rx / gain, gain
 
 
-def _track_frame_pilots(rx: np.ndarray, tx_bytes: bytes, block: int = 8) -> np.ndarray:
+def _track_frame_pilots(rx: np.ndarray, tx_bytes: bytes, block: int = 8, coded: bool = False) -> np.ndarray:
     """Track the flat-fading gain using protocol pilots and QPSK decisions.
 
-    Each 49-byte frame is 196 QPSK symbols. The sync word, the voice type byte
-    and the trailing pad byte are known to the receiver, so they re-anchor
-    absolute phase after a deep fade. Decision-directed updates fill the rest
-    of the frame.
+    Uncoded frames are 48 bytes / 192 QPSK symbols. LDPC-coded voice frames are
+    72 bytes / 288 QPSK symbols. Known TX symbols re-anchor absolute phase.
     """
     from sleipnir import frame_format as ff
 
-    nframes = len(tx_bytes) // VOICE_FRAME_SIZE
+    frame_bytes = 72 if coded else VOICE_FRAME_SIZE
+    nframes = len(tx_bytes) // frame_bytes
     out = np.empty_like(rx)
     gain = 1.0 + 0.0j
     scale = 1.0 / math.sqrt(2.0)
-    symbols_per_frame = VOICE_FRAME_SIZE * 4
+    symbols_per_frame = frame_bytes * 4
     voice_pilots = np.concatenate([bytes_to_qpsk(b"\x00"), bytes_to_qpsk(b"\x00")])
 
     for fi in range(nframes):
         start = fi * symbols_per_frame
         if start + symbols_per_frame > len(rx):
             break
-        frame = tx_bytes[fi * VOICE_FRAME_SIZE : (fi + 1) * VOICE_FRAME_SIZE]
-        if frame[:8] == ff.build_sync_frame(0)[:8]:
+        frame = tx_bytes[fi * frame_bytes : (fi + 1) * frame_bytes]
+        if (not coded) and frame[:8] == ff.build_sync_frame(0)[:8]:
             ref = bytes_to_qpsk(frame[:8])
             slp = rx[start : start + 32]
+        elif coded:
+            ref = bytes_to_qpsk(frame[:2])
+            slp = rx[start : start + 8]
         else:
             ref = voice_pilots
-            slp = np.concatenate([rx[start : start + 4], rx[start + 48 * 4 : start + 49 * 4]])
+            slp = np.concatenate([rx[start : start + 4], rx[start + 46 * 4 : start + 48 * 4]])
         denom = np.vdot(ref, ref)
         if abs(denom) > 0:
             measured = np.vdot(ref, slp) / denom
@@ -591,7 +598,9 @@ class SleipnirChain:
             sig_e, noise_e, _n_sym = measure_channel_es_n0_db(rx, noiseless)
             chan_sig_energy += sig_e
             chan_noise_energy += noise_e
-            rx_eq, last_gain = equalize_from_sync(rx, tx_air, last_gain, CHANNEL_SYMBOL_RATE_HZ)
+            rx_eq, last_gain = equalize_from_sync(
+                rx, tx_air, last_gain, CHANNEL_SYMBOL_RATE_HZ, coded=self.enable_ldpc
+            )
             hard_air = qpsk_to_bytes(rx_eq, len(tx_air))
             tx_bits = np.unpackbits(np.frombuffer(tx_air, dtype=np.uint8))
             rx_bits = np.unpackbits(np.frombuffer(hard_air, dtype=np.uint8))
@@ -612,7 +621,7 @@ class SleipnirChain:
             ninfo = min(info_tx.size, info_rx.size)
             bit_errors_after += int(np.sum(info_tx[:ninfo] != info_rx[:ninfo]))
             total_bits_after += int(ninfo)
-            _opus_bytes, pstats, _text = self.parser.parse(recovered, expected_bytes=assembled)
+            _opus_bytes, pstats, _text = self.parser.parse(recovered)
             last_sync = bool(pstats.get("sync_detected", False))
 
             fsz = int(ff.VOICE_FRAME_SIZE)
@@ -626,11 +635,11 @@ class SleipnirChain:
                 xor = bytes(a ^ b for a, b in zip(tx_fr, rx_fr))
                 bit_errors += sum(int(b).bit_count() for b in xor)
                 total_bits += fsz * 8
-                payload_lost = rx_fr != tx_fr
+                payload_lost = (not ff.check_frame_crc(rx_fr)) or int(rx_fr[0]) != int(ff.FRAME_TYPE_VOICE)
                 if ff.is_sync_frame(tx_fr):
                     continue
                 voice_seen += 1
-                if payload_lost or int(rx_fr[0]) != int(ff.FRAME_TYPE_VOICE):
+                if payload_lost:
                     decoded_chunks.append(self.codec.decode(None))
                     continue
                 pkt = bytes(rx_fr[1 : 1 + int(ff.OPUS_STORED_BYTES)])

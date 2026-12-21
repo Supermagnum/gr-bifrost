@@ -111,7 +111,7 @@ def decode_superframe_llrs(llrs: np.ndarray, signed_hint: bool, max_iter: int = 
         info, ok = _decode_llrs(llrs[cursor : cursor + nv], Hv, Gv, kv, max_iter)
         frame = bytearray(fsz)
         if ok:
-            frame[:VOICE_INFO_BYTES] = info[:VOICE_INFO_BYTES]
+            frame[: min(VOICE_INFO_BYTES, fsz)] = info[: min(VOICE_INFO_BYTES, fsz)]
         else:
             frame[0] = 0x42
             failed += 1

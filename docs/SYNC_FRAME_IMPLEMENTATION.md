@@ -21,14 +21,15 @@ Periodic sync frames are inserted into the superframe stream to aid receiver acq
 - `enable_sync_frames`: Enable/disable sync frame generation (default: True)
 - `sync_frame_interval`: Insert sync frame every N superframes (default: 5)
 
-**Sync Frame Structure** (49 bytes, same as voice frame):
+**Sync Frame Structure** (48 bytes, same as voice frame; format version 2):
 ```
 Bytes 0-7:   Sync pattern (64 bits, fixed: 0xDEADBEEFCAFEBABE, unencrypted)
-Bytes 8-40:  Payload (33 bytes): superframe counter + frame counter + padding
-             - Encrypted if encryption enabled (ChaCha20-Poly1305)
-             - Plaintext if only MAC enabled
-Bytes 41-48: MAC (8 bytes, truncated from 16-byte Poly1305 tag)
+Bytes 8-11:  Superframe counter (big-endian)
+Bytes 12-44: Reserved / payload padding
+Byte 45:     Format version (2)
+Bytes 46-47: CRC-16/CCITT-FALSE over bytes 0-45
 ```
+See `docs/FRAME_FORMAT.md` for the current layout. The previous 49-byte layout without CRC was format version 1.
 
 **Security Features**:
 - **Encryption**: Payload is encrypted using ChaCha20-Poly1305 when `enable_encryption=True`
