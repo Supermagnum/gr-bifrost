@@ -228,6 +228,16 @@ Graphs from the same mean table:
 - [STOI vs Es/N0](tests/itu_vhf_results/coded_3seed/stoi_vs_snr.png)
 - [urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed/urban_stationary_cfo_fer_vs_snr.png)
 
+![FER vs Es/N0](tests/itu_vhf_results/coded_3seed/fer_vs_snr.png)
+
+![PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed/pesq_vs_snr.png)
+
+![BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed/ber_after_ldpc_vs_snr.png)
+
+![STOI vs Es/N0](tests/itu_vhf_results/coded_3seed/stoi_vs_snr.png)
+
+![urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed/urban_stationary_cfo_fer_vs_snr.png)
+
 The full 15 dB mean+/-std table is in [ITU VHF results](#itu-vhf-results). Column definitions are in [Reading the test results](#reading-the-test-results).
 
 ## Historical modulation notes
@@ -501,6 +511,14 @@ The 15 dB rows from `results_mean.csv` (maximum SNR in the default sweep) are:
 | walking_city_cfo_-500Hz | 15 | 0.0315+/-0.0422 | 0.005886+/-0.009523 | 0.004561+/-0.007826 | 3.0979+/-0.4166 | 0.9279+/-0.0294 |
 
 How to read each column: [Reading the test results](#reading-the-test-results).
+
+Graphs for this sweep:
+
+- [FER vs Es/N0](tests/itu_vhf_results/coded_3seed/fer_vs_snr.png)
+- [PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed/pesq_vs_snr.png)
+- [BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed/ber_after_ldpc_vs_snr.png)
+- [STOI vs Es/N0](tests/itu_vhf_results/coded_3seed/stoi_vs_snr.png)
+- [urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed/urban_stationary_cfo_fer_vs_snr.png)
 
 ### Reading the test results
 
