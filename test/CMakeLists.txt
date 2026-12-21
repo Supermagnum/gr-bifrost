@@ -21,6 +21,8 @@ gr_sleipnir4_add_ut(qa_TextMessageParser)
 gr_sleipnir4_add_ut(qa_SleipnirTxHier)
 gr_sleipnir4_add_ut(qa_SleipnirRxHier)
 gr_sleipnir4_add_ut(qa_AudioIo)
+gr_sleipnir4_add_ut(qa_LdpcCrc)
+gr_sleipnir4_add_ut(qa_SignedNewFormat)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
