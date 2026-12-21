@@ -66,6 +66,9 @@ Module license: **GPLv3**.
 - **48-byte frames, CRC-16, format version 2.** Voice and sync frames are 48 bytes. Bytes 46-47 hold CRC-16/CCITT-FALSE over bytes 0-45. Byte 45 is format version 2.
 - **Soft-decision LDPC.** Voice uses `ldpc_voice_576_384.alist` (n=576, k=384, rate 2/3, 48 info bytes to 72 coded bytes). A 64-byte auth frame uses `ldpc_auth_1536_512.alist` (n=1536, k=512, rate 1/3). RX converts QPSK symbols to LLRs and soft-decodes. `--no-ldpc` keeps the uncoded ITU chain available.
 - **SNR is Es/N0** on the QPSK symbol stream in the ITU test.
+- **Audio I/O.** `WavAudioSource` / `WavAudioSink` read and write 48 kHz mono WAV files. When ALSA is found at configure time, `AlsaAudioSource` / `AlsaAudioSink` capture and play a soundcard device.
+- **Sync and loss recovery.** GR4 RX correlates the sync word, realigns after repeated losses, rejects frames that fail CRC-16 or LDPC, and fills lost voice slots with Opus PLC.
+- **Optional signing.** With OpenSSL, TX can prepend a 64-byte ECDSA auth frame. RX verifies it when `require_signatures=true`.
 - **Text messaging (GR4):** `TextMessageAssembler` / `TextMessageParser`, superframe TEXT trailer, M17 KISS bridge (`python/sleipnir/kiss_bridge.py`).
 - **ITU results:** coded 3-seed sweep in `tests/itu_vhf_results/coded_3seed/`.
 
@@ -126,7 +129,8 @@ gr-sleipnir is an experimental digital voice communication system for ham radio.
 - **Frame format**: 48-byte voice/sync frames with CRC-16/CCITT-FALSE and format version 2
 - **NFM Channel Spacing**: Designed to operate within standard narrowband FM channel allocations
 - **Voice Communication**: Primary digital voice mode; **UTF-8 text messaging** via 64-byte TEXT frames (M17-style callsigns, fragmentation, optional gr-linux-crypto when built with `HAVE_GR_LINUX_CRYPTO`)
-- **PTT Control**: Push-to-talk control integration for radio operation
+- **Audio I/O**: WAV file source/sink, plus ALSA soundcard source/sink when ALSA is available
+- **PTT Control**: GNU Radio 3 era notes only. The GR4 headers do not include a PTT block
 - **GNU Radio Integration**: Built on GNU Radio 4, with GR3-era files still in the tree
 
 
@@ -155,23 +159,28 @@ The system consists of two main components:
 
 ### 1. Current voice path
 
-The GNU Radio 4 TX/RX hier blocks and the Python ITU analogue use one QPSK stream.
+The GNU Radio 4 TX block emits an LDPC-coded superframe PDU. The Python ITU harness maps those coded bytes to one QPSK symbol stream, applies the channel, and feeds QPSK LLRs back to soft LDPC decode. GR4 RX accepts those LLRs, or already decoded frame bytes.
 
-**Transmitter**:
-- 48 kHz audio
+**Transmitter** (`SleipnirTxHier`):
+- 48 kHz audio, from a WAV file or an ALSA capture device
 - Opus encoder (40 ms, 7800 bit/s CBR, 39 stored bytes)
 - Superframe assembly of 48-byte voice/sync frames with CRC-16 version 2
+- Optional ECDSA auth frame when signing is enabled
 - Optional LDPC encode (`ldpc_voice_576_384`, and `ldpc_auth_1536_512` when signed)
-- QPSK mapping of the assembled or coded bytes
-- One complex symbol stream
+- Coded superframe PDU
 
-**Receiver**:
-- One QPSK symbol stream
-- Carrier offset and gain recovery from the known sync word on the ITU path
+**ITU channel**:
+- One QPSK symbol stream from the coded or uncoded bytes
+- Carrier offset and gain recovery from the known sync word
 - QPSK LLRs
+
+**Receiver** (`SleipnirRxHier`):
+- QPSK LLRs on the production path
 - Soft LDPC decode when LDPC is enabled
+- Sync-word correlation and realignment after repeated losses
 - Superframe parse with CRC-16 and type checks; lost frames use Opus PLC
 - Opus decoder at 48 kHz
+- 48 kHz audio to a WAV file or an ALSA playback device
 
 ### 2. gr-opus Module
 
@@ -201,7 +210,8 @@ The gr-opus module is a separate GNU Radio Out-of-Tree (OOT) module available at
 
 - **Codec**: Opus (libopus in the ITU harness; GR4 `OpusVoiceCodec.hpp` uses the same 48 kHz / 7800 bit/s settings)
 - **Channel Spacing**: Compatible with standard NFM spacing (typically 12.5 kHz or 25 kHz)
-- **PTT Control**: Optional ZeroMQ message-based control
+- **PTT Control**: Described in the GNU Radio 3 era notes. The GR4 module has no PTT block.
+- **Audio devices**: WAV files always. ALSA `default` or `hw:X,Y` when CMake finds ALSA.
 
 ## Performance
 
@@ -342,6 +352,10 @@ Settings on **`TextMessageAssembler`**: `src_callsign`, `enable_signing`, `enabl
 
 **`python/sleipnir/kiss_bridge.SleipnirKissBridge`** converts sleipnir TEXT frames to/from M17 full-packet KISS (port 1). **`contact_store.ContactStore`** resolves callsigns and public keys via gr-linux-crypto when available.
 
+### Audio I/O
+
+`WavAudioSource` and `WavAudioSink` use a `file_path` of a mono 16-bit WAV at 48 kHz. `AlsaAudioSource` and `AlsaAudioSink` use an ALSA `device` name and are built only when ALSA is found. Both emit or accept float32 samples for `SleipnirTxHier` and `SleipnirRxHier`.
+
 ### Python helpers
 
 **`python/sleipnir/`** implements offline analogues of the PDU path (**`superframe_assembler.py`**, **`superframe_parser.py`**, **`text_message_assembler.py`**, **`text_message_parser.py`**, plus thin **`SuperframeAssembler.py`** / **`TextMessageAssembler.py`** shims). See **`python/README_SUPERFRAME.md`**. Add the repository **`python/`** directory to **`PYTHONPATH`** when running scripts.
@@ -396,9 +410,13 @@ gr-sleipnir/
 │           ├── SleipnirRxHier.hpp
 │           ├── LdpcEncoder.hpp
 │           ├── LdpcDecoder.hpp
+│           ├── AudioIo.hpp
 │           └── detail/
 │               ├── SleipnirFrameFormat.hpp
 │               ├── TextFrameFormat.hpp
+│               ├── OpusVoiceCodec.hpp
+│               ├── FrameSync.hpp
+│               ├── CryptoHelpers.hpp
 │               ├── LdpcCodec.hpp
 │               └── LdpcSuperframe.hpp
 ├── python/
@@ -411,7 +429,11 @@ gr-sleipnir/
 │   ├── qa_TextMessageParser.cpp
 │   ├── qa_KissBridge.py
 │   ├── qa_SleipnirTxHier.cpp
-│   └── qa_SleipnirRxHier.cpp
+│   ├── qa_SleipnirRxHier.cpp
+│   ├── qa_SuperframeSigning.cpp
+│   ├── qa_AudioIo.cpp
+│   ├── qa_LdpcCrc.cpp
+│   └── qa_SignedNewFormat.cpp
 ├── README.md
 ├── docs/                          # Supplementary Markdown (historical / analysis)
 ├── examples/                      # GR3-era .grc material (legacy)
@@ -426,7 +448,7 @@ Note: External **gr-opus** (GNU Radio 4 build): https://github.com/Supermagnum/g
 
 ### Supported: GNU Radio 4 module
 
-- **`include/gnuradio-4.0/sleipnir/`** — block declarations (**SuperframeAssembler**, **SuperframeParser**, **TextMessageAssembler**, **TextMessageParser**, **SleipnirTxHier**, **SleipnirRxHier**).
+- **`include/gnuradio-4.0/sleipnir/`** — block declarations (**SuperframeAssembler**, **SuperframeParser**, **TextMessageAssembler**, **TextMessageParser**, **LdpcEncoder**, **LdpcDecoder**, **SleipnirTxHier**, **SleipnirRxHier**, **AudioIo**).
 - **`test/qa_*.cpp`** — runnable examples executed by **`ctest`**.
 - **`cmake/gr-sleipnir4-config.cmake.in`** — CMake package template installed with **`cmake --install`**.
 - **Python PDU helpers:** [python/README_SUPERFRAME.md](python/README_SUPERFRAME.md), [python/README_TX_MODULE.md](python/README_TX_MODULE.md), [python/README_RX_MODULE.md](python/README_RX_MODULE.md).
@@ -453,7 +475,7 @@ After a successful configure/build:
 ctest --test-dir build --output-on-failure
 ```
 
-This executes **`qa_SuperframeAssembler`**, **`qa_SuperframeParser`**, **`qa_TextMessageAssembler`**, **`qa_TextMessageParser`**, **`qa_KissBridge`** (pytest), **`qa_SleipnirTxHier`**, and **`qa_SleipnirRxHier`**. Disable them with **`cmake -D GR_SLEIPNIR4_BUILD_TESTS=OFF`** if you intentionally skip Boost.UT (**FetchContent**).
+This executes **`qa_SuperframeAssembler`**, **`qa_SuperframeParser`**, **`qa_SuperframeSigning`**, **`qa_TextMessageAssembler`**, **`qa_TextMessageParser`**, **`qa_KissBridge`** (pytest), **`qa_SleipnirTxHier`**, **`qa_SleipnirRxHier`**, **`qa_AudioIo`**, **`qa_LdpcCrc`**, and **`qa_SignedNewFormat`**. Disable them with **`cmake -D GR_SLEIPNIR4_BUILD_TESTS=OFF`** if you intentionally skip Boost.UT (**FetchContent**).
 
 ### Legacy Python suites
 
@@ -625,7 +647,7 @@ Older automation reported **WarpQ** scores (**0 lowest** … **5 reference-like*
 
 ## Status
 
-This is an experimental project. The system is functional but may require tuning for optimal performance in various operating conditions.
+This is an experimental project. The GR4 path encodes and decodes 48 kHz Opus, uses 48-byte CRC-16 version 2 frames, soft-decision LDPC, and WAV or ALSA audio I/O. The published channel figures are the coded 3-seed ITU symbol-channel sweep. On-air radio tests are not part of that sweep.
 
 ## Known Limitations
 
@@ -691,11 +713,11 @@ The current path uses soft-decision LDPC and CRC-16. On the 3-seed coded sweep, 
 
 ## Future Work
 
-- Real-time audio I/O integration (currently file-based)
-- Performance testing and optimization under various channel conditions
-- Enhanced error recovery and frame synchronization
-- Additional modulation modes
-- Integration with additional hardware platforms
+WAV file I/O, ALSA soundcard I/O, CRC-16 frame checks, sync-word realignment, Opus PLC, and the 3-seed ITU sweep are already in the tree. Remaining work:
+
+- On-air measurement with a transceiver. The published figures are the ITU symbol-channel sweep.
+- Radio control on the GR4 path, including PTT. Current GR4 audio I/O is a WAV file or an ALSA device.
+- Residual carrier tracking after the sync-word offset estimate.
 
 ## License
 
