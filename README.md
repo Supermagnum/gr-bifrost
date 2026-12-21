@@ -24,6 +24,11 @@
   - [Supported: GNU Radio 4 module](#supported-gnu-radio-4-module)
   - [Historical: GNU Radio 3 era](#historical-gnu-radio-3-era)
 - [Testing](#testing)
+  - [CMake (supported)](#cmake-supported)
+  - [Legacy Python suites](#legacy-python-suites)
+  - [ITU VHF results](#itu-vhf-results)
+  - [Reading the test results](#reading-the-test-results)
+  - [WarpQ tables (historical context)](#warpq-tables-historical-context)
 - [Status](#status)
 - [Future Work](#future-work)
 - [License](#license)
@@ -673,6 +678,159 @@ This executes **`qa_SuperframeAssembler`**, **`qa_SuperframeParser`**, **`qa_Tex
 ### Legacy Python suites
 
 Older **`pytest`** scripts and **`tests/run_all_functionality_tests.sh`** targeted the Python OOT and **Companion** toolchain. References inside **`tests/README_TESTING.md`** may list removed files. Scripts that remain (such as **`tests/test_itu_vhf_channel.py`**) pull in **NumPy** / **SciPy** / optional **pesq** / **pystoi**. Treat those runs as **best-effort** until explicitly ported to GR4.
+
+### ITU VHF results
+
+`tests/test_itu_vhf_channel.py` writes `tests/itu_vhf_results/results.csv` and a summary table in `tests/itu_vhf_results/SUMMARY.md`. The chain is Opus encode, Python superframe assemble, a QPSK symbol channel, Python superframe parse, then Opus decode. Column meanings, units, and the FER under 5 percent target are in [Reading the test results](#reading-the-test-results).
+
+The 15 dB rows from the current `results.csv` (maximum SNR in the default sweep) are:
+
+| Scenario | SNR (dB) | FER | PESQ | STOI | ActSNR (dB) |
+|----------|----------|-----|------|------|-------------|
+| urban_stationary | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| urban_stationary_cfo_+100Hz | 15 | 0.0036 | 3.4386 | 0.8901 | 3.97 |
+| urban_stationary_cfo_-100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| urban_stationary_cfo_+500Hz | 15 | 0.0036 | 3.4425 | 0.8878 | 4.13 |
+| urban_stationary_cfo_-500Hz | 15 | 0.0109 | 2.8611 | 0.8787 | -0.93 |
+| urban_stationary_cfo_+1000Hz | 15 | 0.0000 | 3.3199 | 0.9304 | 3.55 |
+| urban_stationary_cfo_-1000Hz | 15 | 0.0036 | 2.4697 | 0.8342 | -0.35 |
+| walking_city | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| walking_city_cfo_+100Hz | 15 | 0.0255 | 2.1240 | 0.8544 | 0.06 |
+| walking_city_cfo_-100Hz | 15 | 0.0218 | 2.5205 | 0.8901 | 2.46 |
+| walking_city_cfo_+500Hz | 15 | 0.0218 | 2.4625 | 0.8528 | 5.43 |
+| walking_city_cfo_-500Hz | 15 | 0.0036 | 3.4767 | 0.8957 | 6.65 |
+| walking_city_cfo_+1000Hz | 15 | 0.0327 | 2.2646 | 0.8889 | 3.89 |
+| walking_city_cfo_-1000Hz | 15 | 0.0145 | 2.7966 | 0.8903 | 2.38 |
+| vehicle_50kmh | 15 | 0.0691 | 1.8478 | 0.7863 | 0.03 |
+| vehicle_50kmh_cfo_+100Hz | 15 | 0.0618 | 1.6556 | 0.5834 | -5.30 |
+| vehicle_50kmh_cfo_-100Hz | 15 | 0.0545 | 1.5503 | 0.6463 | -1.40 |
+| vehicle_50kmh_cfo_+500Hz | 15 | 0.0909 | 1.3375 | 0.5307 | -6.53 |
+| vehicle_50kmh_cfo_-500Hz | 15 | 0.0327 | 2.2962 | 0.8448 | -1.10 |
+| vehicle_50kmh_cfo_+1000Hz | 15 | 0.1236 | 1.5593 | 0.6556 | -0.94 |
+| vehicle_50kmh_cfo_-1000Hz | 15 | 0.0218 | 1.7636 | 0.7970 | -0.96 |
+| vehicle_120kmh | 15 | 0.0509 | 1.4797 | 0.7205 | -3.09 |
+| vehicle_120kmh_cfo_+100Hz | 15 | 0.0945 | 1.4144 | 0.6573 | -0.61 |
+| vehicle_120kmh_cfo_-100Hz | 15 | 0.0509 | 1.5018 | 0.6145 | -6.11 |
+| vehicle_120kmh_cfo_+500Hz | 15 | 0.0764 | 1.4108 | 0.6824 | -5.20 |
+| vehicle_120kmh_cfo_-500Hz | 15 | 0.1236 | 1.3106 | 0.5481 | -3.85 |
+| vehicle_120kmh_cfo_+1000Hz | 15 | 0.0727 | 1.5582 | 0.7583 | -2.24 |
+| vehicle_120kmh_cfo_-1000Hz | 15 | 0.0982 | 1.5356 | 0.7337 | -2.98 |
+| rural_open | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| rural_open_cfo_+100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| rural_open_cfo_-100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| rural_open_cfo_+500Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| rural_open_cfo_-500Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| rural_open_cfo_+1000Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| rural_open_cfo_-1000Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| to_repeater | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| to_repeater_cfo_+100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| to_repeater_cfo_-100Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| to_repeater_cfo_+500Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| to_repeater_cfo_-500Hz | 15 | 0.0036 | 3.5231 | 0.9533 | 7.71 |
+| to_repeater_cfo_+1000Hz | 15 | 0.0000 | 3.5995 | 0.9556 | 8.16 |
+| to_repeater_cfo_-1000Hz | 15 | 0.0000 | 3.5645 | 0.9554 | 8.16 |
+
+How to read each column: [Reading the test results](#reading-the-test-results).
+
+### Reading the test results
+
+This section describes the numbers printed by `tests/test_itu_vhf_channel.py` and stored in `tests/itu_vhf_results/`. Definitions follow that script and the Python helpers it imports. The GNU Radio 4 C++ blocks assemble and parse the same 49-byte voice frames, but they are not the path that produced these tables.
+
+The default reference is `tests/itu_speech_ref.wav` (LJ Speech clip LJ001-0001, resampled to 48 kHz mono). The sweep uses 10 seconds, trimmed to whole 40 ms Opus frames (`tests/test_itu_vhf_channel.py:24-27`, `:90`, `:692-699`, `:839`).
+
+#### SNR
+
+**Unit:** decibels (dB). **Sweep in this test:** -5 dB to +15 dB in 1 dB steps (`tests/test_itu_vhf_channel.py:17`, `:836-837`).
+
+SNR here is the **requested symbol SNR** applied to the QPSK symbol stream. Each complex sample in `apply_itu_symbol_channel` is one QPSK symbol (`tests/test_itu_vhf_channel.py:257-265`, `:532-536`). The channel sample rate passed in is `CHANNEL_SYMBOL_RATE_HZ = 48000` (`tests/test_itu_vhf_channel.py:88`, `:533-535`). That 48 kHz figure is the rate used for Doppler and frequency-offset time bases. Noise is added per symbol after the faded stream is scaled to unit mean power. The formula does not convert that figure into an NFM channel-bandwidth SNR.
+
+After fading, the script scales the faded symbols so their mean power is 1 (`tests/test_itu_vhf_channel.py:291-293`). It then adds complex Gaussian noise with total power `1 / 10^(snr_db/10)`, split equally between I and Q (`tests/test_itu_vhf_channel.py:299-304`). Because the symbols already have unit mean power, requested SNR is Es/N0 on that symbol stream. The helper argument is named `digital_ebno_db` (`tests/test_itu_vhf_channel.py:492`), but the value passed from the sweep is the CLI `snr_db` with no extra 3 dB Eb-to-Es conversion for QPSK (`tests/test_itu_vhf_channel.py:740-744`).
+
+Higher requested SNR means less added noise and, in general, lower FER. A high requested SNR can still give a high FER when fading or a large frequency offset dominates.
+
+#### FER
+
+**Unit:** fraction, also readable as a percent. **Range:** 0 to 1. **Good:** below 0.05 (5 percent). **Bad:** 0.05 or higher. The summary table reports the lowest SNR at which FER is strictly less than 0.05 (`tests/test_itu_vhf_channel.py:811`).
+
+One **frame** in this measurement is one 49-byte slice of the recovered superframe. The ITU chain sets `sync_frame_interval=1`, so each superframe is a 49-byte sync frame plus 24 voice frames (`tests/test_itu_vhf_channel.py:82`, `:481`). For the current 9.64 s clip the parser counts 275 frames (11 superframes times 25).
+
+FER comes from the Python `SuperframeParser` (`tests/test_itu_vhf_channel.py:21`, `:539`, `:572-574`):
+
+- A sync frame (exact 8-byte pattern `0xDEADBEEFCAFEBABE`) increments `total_frames_received` and is not an error (`python/sleipnir/superframe_parser.py:73-77`).
+- Any other 49-byte frame increments `total_frames_received`. If byte 0 is not the voice type `0x00`, `frame_error_count` increments (`python/sleipnir/superframe_parser.py:79-83`).
+- FER is `frame_error_count / total_frames_received`, or 1.0 if no frames were counted (`tests/test_itu_vhf_channel.py:572-574`). The printed value is rounded to four decimals (`tests/test_itu_vhf_channel.py:576`).
+- If the recovered PDU length is not a multiple of 49, the Python parser returns without counting those bytes (`python/sleipnir/superframe_parser.py:52-63`). The ITU chain recovers exactly `len(assembled)` bytes, so that early return stays unused on a complete superframe.
+
+FER of 0 means every counted frame was either a recognised sync frame or a voice frame whose type byte survived. FER of 0.0036 is one error in 275 frames.
+
+The C++ `SuperframeParser` uses a related but different rule: it can accept a sync word within Hamming distance 6, can realign after losses, and with `require_signatures=true` it rejects unsigned or badly signed traffic (`include/gnuradio-4.0/sleipnir/SuperframeParser.hpp:53`, `:184-239`; `include/gnuradio-4.0/sleipnir/detail/FrameSync.hpp:16-17`). Those C++ counters are not the FER in the ITU tables.
+
+#### PESQ
+
+**Unit:** MOS-LQO score from ITU-T P.862. **Typical range:** about 1.0 to 4.5. Higher is better. A perfect copy of the reference on this clip scores 4.5486 with the same `compute_pesq` path.
+
+The test uses **narrowband** PESQ. `compute_pesq` resamples both waveforms to 8000 Hz and calls `pesq(..., "nb")` (`tests/test_itu_vhf_channel.py:611-627`). Alignment of the decoded audio happens first, up to 480 samples at the working sample rate (`tests/test_itu_vhf_channel.py:596-608`, `:746-747`).
+
+PESQ compares decoded speech with the original WAV, so it includes Opus coding loss even when FER is 0. On the current speech clip, encode-then-decode with the same `LibOpus` settings as the test, with no channel, gives PESQ **3.5995**. That measured value is the ceiling for these tables: several 15 dB rows with FER 0.0000 also report PESQ 3.5995. Scores well below 3.6 usually mean frame loss, concealment, or leftover demodulation errors.
+
+#### STOI
+
+**Unit:** dimensionless. **Range:** 0 to 1. Higher means the decoded speech envelope is closer to the reference. STOI is an intelligibility proxy.
+
+`compute_stoi` runs `pystoi` with `extended=False` at the working sample rate (48 kHz after resampling) on the delay-aligned pair (`tests/test_itu_vhf_channel.py:631-643`, `:746-748`). Codec-only STOI on the current clip is **0.9556**, which matches the FER 0 rows at 15 dB. After 7800 bit/s Opus the expected ceiling on this clip is that 0.9556 figure. Values near 0.5 indicate badly damaged speech.
+
+#### ActSNR
+
+**Unit:** decibels (dB). ActSNR is the audio waveform SNR after decode.
+
+After `align_decoded`, `compute_snr_actual` treats the reference WAV as the signal and `reference - decoded` as noise: `10 * log10(mean(ref^2) / mean((ref-decoded)^2))` (`tests/test_itu_vhf_channel.py:646-655`, `:746-749`). If the residual is numerically zero the function returns 99. If the reference has no power it returns 0.
+
+ActSNR can differ from the requested SNR because:
+
+- Requested SNR is symbol SNR on QPSK symbols. ActSNR is a waveform SNR of decoded audio versus the original WAV.
+- Opus is lossy. Codec-only ActSNR on the current clip is **8.16 dB**, which is what the FER 0 rows at 15 dB report.
+- Frame errors trigger Opus packet-loss concealment (`tests/test_itu_vhf_channel.py:551-558`), which further lowers ActSNR.
+- `align_decoded` may shift the decoded audio by up to 480 samples before the measurement (`tests/test_itu_vhf_channel.py:596-608`).
+
+A negative ActSNR means the residual is larger than the reference power. That can happen with PLC audio that is poorly correlated with the speech clip, even when the requested channel SNR is +15 dB.
+
+#### Worked example (15 dB table)
+
+Read the `urban_stationary` row at 15 dB with 0 Hz offset as follows: at a requested QPSK symbol SNR of 15 dB on the urban stationary Rayleigh model, none of the 275 counted frames failed (FER 0.0000), narrowband PESQ was 3.5995 and STOI was 0.9556, both equal to codec-only scores on this clip, and the delay-aligned audio SNR versus the original WAV was 8.16 dB.
+
+#### Other terms used in this README
+
+**QPSK.** Quadrature phase-shift keying carries two bits per complex symbol. The ITU test maps assembled bytes with `bytes_to_qpsk`: even bits set I to +1 or -1, odd bits set Q, then the pair is scaled by `1/sqrt(2)` (`tests/test_itu_vhf_channel.py:307-313`). Recovery is a hard slice: I or Q below 0 becomes bit 1 (`tests/test_itu_vhf_channel.py:316-321`). There is one symbol stream. The ITU test does not split bits across carriers.
+
+**Eight carriers.** Earlier sections of this README describe eight parallel QPSK carriers spaced 1300 Hz apart. The GNU Radio 4 headers in this tree contain no 8-carrier modulator or demodulator. The Python block `python/sleipnir/qpsk_8carrier_tx.py` still documents 8 carriers and 900 baud, and its `work` method sends every symbol through a single QPSK chain (`python/sleipnir/qpsk_8carrier_tx.py:79-80`, `:111-144`). The ITU results in this README are from the single QPSK symbol channel above.
+
+**Baud.** Baud is symbols per second. This README's RF description uses 900 baud per carrier. The ITU channel clock is 48000 symbols per second (`tests/test_itu_vhf_channel.py:88`). Those two rates describe different, currently unimplemented-together, paths.
+
+**LDPC (soft versus hard decision).** Low-density parity-check coding adds redundancy so a decoder can repair bit errors. Soft-decision decoding uses confidence values (LLRs). Hard-decision decoding uses only 0/1 bits. `python/sleipnir/ldpc_utils.py` contains a soft decoder (`ldpc_decode_soft`) and matrices live under `ldpc_matrices/`. The GNU Radio 4 assembler, parser, and Tx/Rx hier blocks exchange already-framed bytes. Their port names still say `ldpc_decoded_in`, but those headers contain no LDPC encode or decode. The ITU test hard-slices QPSK and does not run LDPC.
+
+**Interleaving.** An interleaver spreads neighbouring bits so a burst of channel errors is less likely to land in one codeword. `python/sleipnir/bit_interleaver.py` describes round-robin distribution across 8 carriers. The ITU test and the GR4 PDU path do not interleave.
+
+**Rayleigh fading.** Each delayed tap is multiplied by a complex Jakes fade with no line-of-sight term (`tests/test_itu_vhf_channel.py:234-244`, `:278`). Amplitude wanders, including deep fades. Scenarios `urban_stationary`, `walking_city`, `vehicle_50kmh`, and `vehicle_120kmh` use this model (`tests/test_itu_vhf_channel.py:218-226`).
+
+**Rician fading.** A steady line-of-sight phasor is added to the Jakes scatter. With linear K-factor `K`, LOS amplitude is `sqrt(K/(K+1))` and the scatter is scaled by `sqrt(1/(K+1))` (`tests/test_itu_vhf_channel.py:275-282`). `rural_open` uses K = 4 dB and `to_repeater` uses K = 6 dB (`tests/test_itu_vhf_channel.py:227-230`).
+
+**K-factor.** Ratio of line-of-sight power to scattered power, stored in dB on each scenario. Larger K means a stronger direct path and usually milder fading. Rayleigh scenarios store K = 0 dB and skip the Rician mix because the code requires `k_factor_db > 0` (`tests/test_itu_vhf_channel.py:275`).
+
+**Doppler.** Maximum fade rate in hertz, `doppler_hz` on the scenario. The Jakes sum uses that frequency (`tests/test_itu_vhf_channel.py:234-244`, `:278`). The six scenarios use 1, 2, 7, 16, 1, and 2 Hz (`tests/test_itu_vhf_channel.py:218-230`). Higher Doppler means the fade changes faster from symbol to symbol.
+
+**Delay spread.** ITU tap delays in the profiles are 0 to 2.51 microseconds (`tests/test_itu_vhf_channel.py:192-205`). At 48000 symbols per second those delays are below half a symbol, so the code combines the taps as flat fading and leaves the symbol stream undelayed (`tests/test_itu_vhf_channel.py:284-289`). Delay spread in these tables is a power-weighted multipath model.
+
+**Frequency offset.** A constant carrier error in hertz, applied as `exp(j*2*pi*freq_offset_hz*t)` after fading and before noise (`tests/test_itu_vhf_channel.py:295-297`). Default offsets are 0, +/-100, +/-500, and +/-1000 Hz (`tests/test_itu_vhf_channel.py:87`). The receiver estimates offset from the known sync word over -1200 to +1200 Hz (`tests/test_itu_vhf_channel.py:324-360`).
+
+**Opus.** Speech codec used for the voice payload. Both the ITU `LibOpus` wrapper and GR4 `OpusVoiceCodec.hpp` use 48 kHz mono, 40 ms frames (1920 samples), VOIP application, CBR, and 7800 bit/s (`tests/test_itu_vhf_channel.py:103-121`; `include/gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp:23-28`). Each 40-byte packet is stored as 39 bytes in the voice frame (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:21-22`, `:30-33`).
+
+**PLC.** Packet-loss concealment. If a voice slot is missing or the type byte is wrong, the ITU decoder calls libopus with a null packet (`tests/test_itu_vhf_channel.py:158-166`, `:551-558`). GR4 `OpusVoiceDecoder::conceal` does the same (`include/gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp:185-197`).
+
+**Superframe.** A group of 24 Opus voice frames. Unsigned layout without a sync frame is 24 times 49 bytes. With a sync frame it is 25 times 49 bytes (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:33-37`). Optional 64-byte TEXT fragments can follow with a `TEXT` trailer (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:44-46`). The ITU assembler uses `sync_frame_interval=1`, so every superframe in that test includes the sync frame.
+
+**Sync frame.** A 49-byte marker whose first eight bytes are `0xDEADBEEFCAFEBABE`, with a big-endian superframe counter in bytes 8-11 (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:17`, `:52-77`). GR4 `SuperframeAssembler` inserts it on `sync_frame_interval` boundaries when signing is off (default interval 5) (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:58-59`, `:101-104`). `SleipnirTxHier` prepends a sync frame on every superframe when signing is off (`include/gnuradio-4.0/sleipnir/SleipnirTxHier.hpp:102-108`).
+
+**Auth frame and signing.** These C++ edits are present in the working tree and are not yet in a commit on `main`. With `enable_signing=true`, `SuperframeAssembler` and `SleipnirTxHier` prepend a 64-byte ECDSA frame (`r||s`) over the assembled 24 voice frames and omit the sync frame (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:40-42`, `:99-117`; `include/gnuradio-4.0/sleipnir/SleipnirTxHier.hpp:100-115`; `include/gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp:6-8`, `:331-338`). A signed superframe is 64 + 24*49 = 1240 bytes (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:20`, `:26`, `:134-144`). With `require_signatures=true`, `SuperframeParser` verifies that frame against `{callsign}.pem` under `public_key_store_path` and rejects a missing or invalid signature (`include/gnuradio-4.0/sleipnir/SuperframeParser.hpp:53`, `:184-239`; `include/gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp:341-354`). The Python assembler and parser used by the ITU test raise if signing or signature checks are requested (`python/sleipnir/superframe_assembler.py:42-45`; `python/sleipnir/superframe_parser.py:40-43`). ITU FER therefore does not include signature failures.
 
 ### WarpQ tables (historical context)
 
