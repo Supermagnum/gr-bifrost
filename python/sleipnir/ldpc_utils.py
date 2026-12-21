@@ -163,6 +163,35 @@ def ldpc_encode(info_bits: np.ndarray, G: np.ndarray) -> np.ndarray:
     return codeword.astype(np.uint8)
 
 
+_GRAPH_CACHE = {}
+
+
+def _tanner_graph(H: np.ndarray) -> dict:
+    """Cache sparse Tanner-graph tables for a parity-check matrix."""
+    key = id(H)
+    cached = _GRAPH_CACHE.get(key)
+    if cached is not None and cached["H"] is H:
+        return cached
+
+    m, n = H.shape
+    check_neighbors = [np.flatnonzero(H[j]).astype(np.int32).tolist() for j in range(m)]
+    var_neighbors = [[] for _ in range(n)]
+    for j, neigh in enumerate(check_neighbors):
+        for i in neigh:
+            var_neighbors[i].append(j)
+
+    graph = {
+        "H": H,
+        "m": m,
+        "n": n,
+        "k": n - m,
+        "var_neighbors": var_neighbors,
+        "check_neighbors": check_neighbors,
+    }
+    _GRAPH_CACHE[key] = graph
+    return graph
+
+
 def ldpc_decode_soft(soft_bits: np.ndarray, H: np.ndarray, max_iter: int = 50, 
                      algorithm: str = 'sum_product', min_sum_scale: float = 0.75) -> np.ndarray:
     """
@@ -180,9 +209,13 @@ def ldpc_decode_soft(soft_bits: np.ndarray, H: np.ndarray, max_iter: int = 50,
     Returns:
         Decoded hard bits (k information bits)
     """
-    m, n = H.shape
-    k = n - m
-    
+    graph = _tanner_graph(H)
+    m = graph["m"]
+    n = graph["n"]
+    k = graph["k"]
+    var_neighbors = graph["var_neighbors"]
+    check_neighbors = graph["check_neighbors"]
+
     # Handle case where we don't have enough soft bits
     if len(soft_bits) < n:
         # Pad with zeros (low confidence)
@@ -192,125 +225,104 @@ def ldpc_decode_soft(soft_bits: np.ndarray, H: np.ndarray, max_iter: int = 50,
     elif len(soft_bits) > n:
         # Truncate to n bits
         soft_bits = soft_bits[:n]
-    
+
     # Clip LLRs to reasonable range to avoid numerical issues
     # Typical LLR range: -20 to +20 for good channels, -5 to +5 for noisy channels
-    soft_bits = np.clip(soft_bits, -50.0, 50.0).astype(np.float32)
-    
-    # Pre-compute neighbor lists for efficiency
-    var_neighbors = [[] for _ in range(n)]  # For each variable node, list of check nodes
-    check_neighbors = [[] for _ in range(m)]  # For each check node, list of variable nodes
-    
-    for j in range(m):
-        for i in range(n):
-            if H[j, i] == 1:
-                var_neighbors[i].append(j)
-                check_neighbors[j].append(i)
-    
-    # Initialize variable node messages (from variable nodes to check nodes)
-    # VN[i][j] = message from variable node i to check node j
+    llr = np.clip(soft_bits, -50.0, 50.0).astype(np.float32)
+
+    # Keep the original message layout and arithmetic so decoded bits stay
+    # identical. Neighbor lists are cached, and each check precomputes the
+    # per-edge tanh or min-sum terms once. The nested-loop decoder recomputed
+    # those terms for every leave-one-out product, which was too slow for the
+    # multi-seed sweep.
     VN = np.zeros((n, m), dtype=np.float32)
     for i in range(n):
         for j in var_neighbors[i]:
-            # Initialize with channel LLR
-            VN[i, j] = float(soft_bits[i])
-    
-    # Initialize check node messages (from check nodes to variable nodes)
+            VN[i, j] = float(llr[i])
     CN = np.zeros((m, n), dtype=np.float32)
-    
-    # Belief propagation iterations
-    for iteration in range(max_iter):
-        # Update check node messages
+    hard_bits = (llr < 0).astype(np.uint8)
+
+    for _iteration in range(max_iter):
         if algorithm == 'min_sum':
-            # Min-sum algorithm (faster, slightly less accurate)
             for j in range(m):
                 neighbors = check_neighbors[j]
-                if len(neighbors) == 0:
+                deg = len(neighbors)
+                if deg == 0:
                     continue
-                for i in neighbors:
-                    # Min-sum: minimum of absolute values, with sign product
+                abs_msgs = [0.0] * deg
+                signs = [1.0] * deg
+                for t, i2 in enumerate(neighbors):
+                    msg = VN[i2, j]
+                    abs_msgs[t] = abs(msg)
+                    signs[t] = 1.0 if msg >= 0 else -1.0
+                for t, i in enumerate(neighbors):
                     min_abs = float('inf')
                     sign_product = 1.0
                     neighbor_count = 0
-                    for i2 in neighbors:
-                        if i2 != i:
-                            msg_abs = abs(VN[i2, j])
-                            msg_sign = 1.0 if VN[i2, j] >= 0 else -1.0
+                    for t2 in range(deg):
+                        if t2 != t:
+                            msg_abs = abs_msgs[t2]
+                            msg_sign = signs[t2]
                             if msg_abs < min_abs:
                                 min_abs = msg_abs
                             sign_product *= msg_sign
                             neighbor_count += 1
-                    # Handle edge case: if only one neighbor (shouldn't happen in valid LDPC)
                     if neighbor_count == 0:
                         CN[j, i] = 0.0
                     else:
-                        # Apply scaling factor and sign
                         CN[j, i] = min_sum_scale * min_abs * sign_product
         else:
-            # Sum-product algorithm (default, more accurate)
             for j in range(m):
                 neighbors = check_neighbors[j]
-                if len(neighbors) == 0:
+                deg = len(neighbors)
+                if deg == 0:
                     continue
-                for i in neighbors:
-                    # Compute product of tanh of all other messages
+                tanhs = [0.0] * deg
+                for t, i2 in enumerate(neighbors):
+                    msg = VN[i2, j]
+                    msg_clipped = np.clip(msg, -20.0, 20.0)
+                    tanh_val = np.tanh(msg_clipped / 2.0)
+                    tanhs[t] = np.clip(tanh_val, -0.999999, 0.999999)
+                for t, i in enumerate(neighbors):
                     product = 1.0
-                    for i2 in neighbors:
-                        if i2 != i:
-                            msg = VN[i2, j]
-                            # More stable tanh computation
-                            msg_clipped = np.clip(msg, -20.0, 20.0)
-                            tanh_val = np.tanh(msg_clipped / 2.0)
-                            # Clamp to avoid numerical issues
-                            tanh_val = np.clip(tanh_val, -0.999999, 0.999999)
-                            product *= tanh_val
-                    
-                    # Check node message: 2 * atanh(product)
+                    for t2 in range(deg):
+                        if t2 != t:
+                            product *= tanhs[t2]
                     if abs(product) >= 0.999999:
                         CN[j, i] = 0.0
                     else:
                         try:
-                            # Clamp product for atanh
                             product_clamped = np.clip(product, -0.999999, 0.999999)
                             CN[j, i] = 2.0 * np.arctanh(product_clamped)
                         except (OverflowError, ValueError):
                             CN[j, i] = 0.0
-        
-        # Update variable node messages
+
         for i in range(n):
             neighbors = var_neighbors[i]
             for j in neighbors:
-                # Sum of channel LLR and all other check node messages
-                msg_sum = float(soft_bits[i])
+                msg_sum = float(llr[i])
                 for j2 in neighbors:
                     if j2 != j:
                         msg_sum += CN[j2, i]
                 VN[i, j] = msg_sum
-        
-        # Compute posterior LLRs for early stopping
+
         posterior = np.zeros(n, dtype=np.float32)
         for i in range(n):
             neighbors = var_neighbors[i]
-            posterior[i] = float(soft_bits[i])
+            posterior[i] = float(llr[i])
             for j in neighbors:
                 posterior[i] += CN[j, i]
-        
-        # Hard decision
+
         hard_bits = (posterior < 0).astype(np.uint8)
-        
-        # Check if valid codeword (all parity checks satisfied)
-        # Use sparse matrix multiplication for efficiency
+
         syndrome = np.zeros(m, dtype=np.uint8)
         for j in range(m):
             for i in check_neighbors[j]:
                 syndrome[j] = (syndrome[j] + hard_bits[i]) % 2
-        
+
         if np.sum(syndrome) == 0:
-            # Valid codeword found - early termination
             break
-    
-    # Extract information bits (first k bits for systematic code)
-    # If code is not systematic, we return all decoded bits
+
     info_bits = hard_bits[:k] if k > 0 else hard_bits
     return info_bits
 
