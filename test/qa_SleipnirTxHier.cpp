@@ -9,8 +9,10 @@
 #include <gnuradio-4.0/Value.hpp>
 
 #include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
+#include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -23,7 +25,8 @@ namespace sleipnir_detail = gnuradio4::sleipnir::detail;
 
 namespace {
 
-// Check if control_out has a message available.
+constexpr int kFss = sleipnir_detail::kOpusFrameSamples;
+
 bool hasPendingMessage(gr::MsgPortIn& sink)
 {
     return sink.streamReader().available() >= 1UZ;
@@ -48,45 +51,51 @@ const gr::Tensor<std::uint8_t>* drainFirstPdu(gr::MsgPortIn& sink)
     return it->second.get_if<gr::Tensor<std::uint8_t>>();
 }
 
+std::vector<float> tone(std::size_t n, float freq_hz = 440.0F)
+{
+    std::vector<float> audio(n);
+    for (std::size_t i = 0UZ; i < n; ++i) {
+        audio[i] = 0.3F * std::sin(2.0F * 3.14159265F * freq_hz * static_cast<float>(i)
+                                   / static_cast<float>(sleipnir_detail::kOpusSampleRateHz));
+    }
+    return audio;
+}
+
 } // namespace
 
 const suite<"SleipnirTxHier"> SleipnirTxHierSuite = [] {
 
     "accepts_float32_audio_via_processBulk"_test = [] {
-        // Use a small frame_size_samples so tests don't need huge buffers.
-        // frames_per_superframe=2, frame_size_samples=4 → need 8 samples total.
         SleipnirTxHier tx{gr::property_map{
             {"name", std::string("tx_basic")},
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 2},
-            {"frame_size_samples", 4},
+            {"frame_size_samples", kFss},
             {"enable_signing", false}}};
         tx.init(std::make_shared<gr::Sequence>());
 
         gr::MsgPortIn sink;
         expect(tx.control_out.connect(sink).has_value());
 
-        std::vector<float> audio(8UZ, 0.5F);
-        // Feed fewer than required first to check no early emission
+        auto audio = tone(static_cast<std::size_t>(2 * kFss));
         const gr::work::Status st = tx.processBulk(
             std::span<const float>(audio.data(), audio.size()));
         expect(st == gr::work::Status::OK) << "processBulk must return OK";
     };
 
     "emits_superframe_after_accumulating_full_superframe"_test = [] {
-        // frames_per_superframe=3, frame_size_samples=2 → need 6 samples total.
         SleipnirTxHier tx{gr::property_map{
             {"name", std::string("tx_emit")},
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 3},
-            {"frame_size_samples", 2},
+            {"frame_size_samples", kFss},
             {"enable_signing", false}}};
         tx.init(std::make_shared<gr::Sequence>());
 
         gr::MsgPortIn sink;
         expect(tx.control_out.connect(sink).has_value());
 
-        std::vector<float> audio(6UZ, 0.1F);
+        auto audio = tone(static_cast<std::size_t>(3 * kFss));
         const gr::work::Status st = tx.processBulk(
             std::span<const float>(audio.data(), audio.size()));
         expect(st == gr::work::Status::OK);
@@ -95,20 +104,18 @@ const suite<"SleipnirTxHier"> SleipnirTxHierSuite = [] {
     };
 
     "no_message_emitted_before_full_superframe_accumulated"_test = [] {
-        // frames_per_superframe=4, frame_size_samples=10 → need 40 samples.
         SleipnirTxHier tx{gr::property_map{
             {"name", std::string("tx_partial")},
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 4},
-            {"frame_size_samples", 10},
+            {"frame_size_samples", kFss},
             {"enable_signing", false}}};
         tx.init(std::make_shared<gr::Sequence>());
 
         gr::MsgPortIn sink;
         expect(tx.control_out.connect(sink).has_value());
 
-        // Feed only 30 samples (< 40 required)
-        std::vector<float> audio(30UZ, 0.0F);
+        auto audio = tone(static_cast<std::size_t>(3 * kFss));
         std::ignore = tx.processBulk(std::span<const float>(audio.data(), audio.size()));
         expect(!hasPendingMessage(sink))
             << "no message should be emitted before full superframe is accumulated";
@@ -119,38 +126,34 @@ const suite<"SleipnirTxHier"> SleipnirTxHierSuite = [] {
             {"name", std::string("tx_cs")},
             {"callsign", std::string("KD9WXY")},
             {"frames_per_superframe", 1},
-            {"frame_size_samples", 1},
+            {"frame_size_samples", kFss},
             {"enable_signing", false}}};
         tx.init(std::make_shared<gr::Sequence>());
 
-        // Verify the callsign setting is accessible.
         expect(static_cast<std::string>(tx.callsign) == std::string("KD9WXY"))
             << "callsign must be reflected as set";
     };
 
     "frames_per_superframe_setting_is_respected"_test = [] {
-        // With fps=2 and frame_size_samples=1 → need 2 samples per superframe.
         SleipnirTxHier tx{gr::property_map{
             {"name", std::string("tx_fps")},
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 2},
-            {"frame_size_samples", 1},
+            {"frame_size_samples", kFss},
             {"enable_signing", false}}};
         tx.init(std::make_shared<gr::Sequence>());
 
         gr::MsgPortIn sink;
         expect(tx.control_out.connect(sink).has_value());
 
-        // Feed exactly 2 samples → one superframe
-        std::vector<float> a1(2UZ, 0.0F);
+        auto a1 = tone(static_cast<std::size_t>(2 * kFss));
         std::ignore = tx.processBulk(std::span<const float>(a1.data(), a1.size()));
         expect(hasPendingMessage(sink)) << "one superframe expected";
 
         const auto* p1 = drainFirstPdu(sink);
         expect(p1 != nullptr);
 
-        // Feed another 2 samples → another superframe
-        std::vector<float> a2(2UZ, 0.0F);
+        auto a2 = tone(static_cast<std::size_t>(2 * kFss), 550.0F);
         std::ignore = tx.processBulk(std::span<const float>(a2.data(), a2.size()));
         expect(hasPendingMessage(sink)) << "second superframe expected";
     };
@@ -160,25 +163,76 @@ const suite<"SleipnirTxHier"> SleipnirTxHierSuite = [] {
             {"name", std::string("tx_payload")},
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 2},
-            {"frame_size_samples", 4},
+            {"frame_size_samples", kFss},
             {"enable_signing", false}}};
         tx.init(std::make_shared<gr::Sequence>());
 
         gr::MsgPortIn sink;
         expect(tx.control_out.connect(sink).has_value());
 
-        std::vector<float> audio(8UZ, 0.5F);
+        auto audio = tone(static_cast<std::size_t>(2 * kFss));
         std::ignore = tx.processBulk(std::span<const float>(audio.data(), audio.size()));
 
         const auto* pdu = drainFirstPdu(sink);
         expect(pdu != nullptr) << "expected superframe PDU";
         if (pdu) {
             expect(pdu->size() > 0UZ) << "superframe payload must be non-empty";
-            // Output should be N * VOICE_FRAME_SIZE bytes (with possible sync prepended).
-            expect(pdu->size() % sleipnir_detail::VOICE_FRAME_SIZE == 0UZ
-                   || pdu->size() % sleipnir_detail::VOICE_FRAME_SIZE == 0UZ)
+            expect(pdu->size() % sleipnir_detail::VOICE_FRAME_SIZE == 0UZ)
                 << "payload size should be a multiple of VOICE_FRAME_SIZE";
         }
+    };
+
+    "opus_encode_produces_nonzero_stored_payload"_test = [] {
+        SleipnirTxHier tx{gr::property_map{
+            {"name", std::string("tx_opus")},
+            {"callsign", std::string("N0CALL")},
+            {"frames_per_superframe", 1},
+            {"frame_size_samples", kFss},
+            {"enable_signing", false}}};
+        tx.init(std::make_shared<gr::Sequence>());
+        tx.start();
+
+        gr::MsgPortIn sink;
+        expect(tx.control_out.connect(sink).has_value());
+
+        auto audio = tone(static_cast<std::size_t>(kFss), 440.0F);
+        std::ignore = tx.processBulk(std::span<const float>(audio.data(), audio.size()));
+
+        const auto* pdu = drainFirstPdu(sink);
+        expect(pdu != nullptr) << "expected superframe PDU";
+        if (pdu) {
+            // enable_signing=false prepends a 49-byte sync frame.
+            expect(pdu->size() == sleipnir_detail::SYNC_FRAME_SIZE
+                                   + sleipnir_detail::VOICE_FRAMES_PER_SF * sleipnir_detail::VOICE_FRAME_SIZE)
+                << "unexpected superframe size " << pdu->size();
+            expect(sleipnir_detail::isSyncFrame(std::span<const std::uint8_t>(pdu->data(), sleipnir_detail::SYNC_FRAME_SIZE)));
+
+            const std::size_t voice0 = sleipnir_detail::SYNC_FRAME_SIZE;
+            expect((*pdu)[voice0] == sleipnir_detail::FRAME_TYPE_VOICE);
+            bool any_nonzero = false;
+            for (std::size_t b = 1UZ; b <= sleipnir_detail::OPUS_STORED_BYTES; ++b) {
+                if ((*pdu)[voice0 + b] != 0U) {
+                    any_nonzero = true;
+                    break;
+                }
+            }
+            expect(any_nonzero) << "Opus payload must not be all zeros for a tone input";
+
+            // Placeholder mapping copied raw samples into payload bytes; a real
+            // Opus packet starts with a TOC byte that is not a PCM sample.
+            sleipnir_detail::OpusVoiceDecoder dec;
+            std::vector<float> pcm(static_cast<std::size_t>(kFss), 0.0F);
+            const bool ok = dec.decodeFrame(
+                std::span<const std::uint8_t>(pdu->data() + voice0 + 1, sleipnir_detail::OPUS_STORED_BYTES),
+                std::span<float>(pcm));
+            expect(ok) << "stored payload must decode as a real Opus packet";
+            double energy = 0.0;
+            for (float s : pcm) {
+                energy += static_cast<double>(s) * static_cast<double>(s);
+            }
+            expect(energy > 1.0e-4) << "decoded Opus frame must contain audio energy";
+        }
+        tx.stop();
     };
 };
 

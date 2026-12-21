@@ -9,9 +9,11 @@
 #include <gnuradio-4.0/Value.hpp>
 
 #include <gnuradio-4.0/sleipnir/SleipnirRxHier.hpp>
+#include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -86,14 +88,54 @@ bool readStatusFromSink(gr::MsgPortIn& sink, float& fer_out, bool& sync_out,
     return true;
 }
 
-// Build N valid voice frames (FRAME_TYPE_VOICE=0x00 at byte 0, non-zero data).
 std::vector<std::uint8_t> buildValidFrames(std::size_t n_frames, std::uint8_t fill = 0x55U)
 {
     std::vector<std::uint8_t> buf(n_frames * sleipnir_detail::VOICE_FRAME_SIZE, fill);
     for (std::size_t f = 0UZ; f < n_frames; ++f) {
-        buf[f * sleipnir_detail::VOICE_FRAME_SIZE] = sleipnir_detail::FRAME_TYPE_VOICE; // byte 0 = voice type
+        buf[f * sleipnir_detail::VOICE_FRAME_SIZE] = sleipnir_detail::FRAME_TYPE_VOICE;
     }
     return buf;
+}
+
+const gr::Tensor<std::uint8_t>* drainFirstPdu(gr::MsgPortIn& sink)
+{
+    if (sink.streamReader().available() < 1UZ) {
+        return nullptr;
+    }
+    auto               span = sink.streamReader().template get<gr::SpanReleasePolicy::ProcessAll>(1UZ);
+    const gr::Message& msg  = span[0UZ];
+    if (!msg.data.has_value()) {
+        return nullptr;
+    }
+    const auto& body = msg.data.value();
+    const auto  key  = gr::convert_string_domain(std::string_view("pdu_bytes"));
+    const auto  it   = body.find(key);
+    if (it == body.end()) {
+        return nullptr;
+    }
+    return it->second.get_if<gr::Tensor<std::uint8_t>>();
+}
+
+std::vector<float> tone(std::size_t n, float freq_hz = 440.0F)
+{
+    std::vector<float> audio(n);
+    for (std::size_t i = 0UZ; i < n; ++i) {
+        audio[i] = 0.3F * std::sin(2.0F * 3.14159265F * freq_hz * static_cast<float>(i)
+                                   / static_cast<float>(sleipnir_detail::kOpusSampleRateHz));
+    }
+    return audio;
+}
+
+double rms(const std::vector<float>& x)
+{
+    if (x.empty()) {
+        return 0.0;
+    }
+    double acc = 0.0;
+    for (float s : x) {
+        acc += static_cast<double>(s) * static_cast<double>(s);
+    }
+    return std::sqrt(acc / static_cast<double>(x.size()));
 }
 
 } // namespace
@@ -110,9 +152,7 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         gr::MsgPortIn status_sink;
         expect(rx.status_out.connect(status_sink).has_value());
 
-        // No message fed — internal audio buffer must be empty.
         expect(rx._audio_buf.empty()) << "audio buffer must be empty before any message";
-        // No status should have been published.
         expect(status_sink.streamReader().available() == 0UZ)
             << "no status should be present before any message is processed";
     };
@@ -127,12 +167,9 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         gr::MsgPortIn status_sink;
         expect(rx.status_out.connect(status_sink).has_value());
 
-        // Feed a valid superframe (3 voice frames with non-zero data)
         auto frames = buildValidFrames(3UZ, 0xC0U);
         rx.handleLdpcDecodedPdu(makeDecodedPdu(frames));
 
-        // The block should have queued audio samples internally.
-        // Verify by checking that a status message was emitted.
         float      fer   = 0.0F;
         bool       sync  = false;
         gr::Size_t errs  = gr::Size_t{0U};
@@ -141,6 +178,8 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
             << "status_out message expected after receiving LDPC decoded PDU";
         expect(static_cast<std::size_t>(total) == 3UZ)
             << "expected 3 total frames received";
+        expect(rx.availableAudio() == 3UZ * static_cast<std::size_t>(sleipnir_detail::kOpusFrameSamples))
+            << "each voice frame must expand to 1920 decoded samples";
     };
 
     "status_out_emitted_with_correct_fer_fields"_test = [] {
@@ -153,11 +192,9 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         gr::MsgPortIn status_sink;
         expect(rx.status_out.connect(status_sink).has_value());
 
-        // 2 valid frames + 2 corrupted frames
         std::vector<std::uint8_t> mixed;
         auto valid = buildValidFrames(2UZ, 0x01U);
         mixed.insert(mixed.end(), valid.begin(), valid.end());
-        // Append 2 frames with type != FRAME_TYPE_VOICE and not sync pattern
         std::vector<std::uint8_t> bad(2UZ * sleipnir_detail::VOICE_FRAME_SIZE, 0x42U);
         mixed.insert(mixed.end(), bad.begin(), bad.end());
 
@@ -170,7 +207,6 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         expect(readStatusFromSink(status_sink, fer, sync, errs, total));
         expect(static_cast<std::size_t>(total) == 4UZ) << "total_frames must be 4";
         expect(static_cast<std::size_t>(errs) == 2UZ)  << "frame_errors must be 2";
-        // FER = 2/4 = 0.5
         expect(fer > 0.45F && fer < 0.55F)
             << "FER should be 0.5 but got " << fer;
     };
@@ -185,7 +221,6 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         gr::MsgPortIn status_sink;
         expect(rx.status_out.connect(status_sink).has_value());
 
-        // Build payload with a sync frame followed by one voice frame
         auto sync_frame = sleipnir_detail::buildSyncFrame(0U);
         std::vector<std::uint8_t> payload(sync_frame.begin(), sync_frame.end());
         auto vf = sleipnir_detail::buildVoiceFrame(
@@ -223,6 +258,46 @@ const suite<"SleipnirRxHier"> SleipnirRxHierSuite = [] {
         expect(readStatusFromSink(status_sink, fer, sync, errs, total));
         expect(static_cast<std::size_t>(errs) == 0UZ) << "no frame errors expected";
         expect(fer < 0.001F) << "FER must be 0.0 when all frames are valid";
+    };
+
+    "opus_roundtrip_tx_rx_recovers_audio_energy"_test = [] {
+        constexpr int kFss = sleipnir_detail::kOpusFrameSamples;
+        SleipnirTxHier tx{gr::property_map{
+            {"name", std::string("tx_rt")},
+            {"callsign", std::string("N0CALL")},
+            {"frames_per_superframe", 2},
+            {"frame_size_samples", kFss},
+            {"enable_signing", false}}};
+        tx.init(std::make_shared<gr::Sequence>());
+        tx.start();
+
+        SleipnirRxHier rx{gr::property_map{
+            {"name", std::string("rx_rt")},
+            {"local_callsign", std::string("N0CALL")},
+            {"require_signatures", false}}};
+        rx.init(std::make_shared<gr::Sequence>());
+        rx.start();
+
+        gr::MsgPortIn tx_sink;
+        expect(tx.control_out.connect(tx_sink).has_value());
+        gr::MsgPortIn status_sink;
+        expect(rx.status_out.connect(status_sink).has_value());
+
+        auto audio = tone(static_cast<std::size_t>(2 * kFss), 440.0F);
+        std::ignore = tx.processBulk(std::span<const float>(audio.data(), audio.size()));
+        const auto* pdu = drainFirstPdu(tx_sink);
+        expect(pdu != nullptr);
+        if (pdu) {
+            std::vector<std::uint8_t> bytes(pdu->data(), pdu->data() + pdu->size());
+            rx.handleLdpcDecodedPdu(makeDecodedPdu(std::move(bytes)));
+        }
+
+        expect(rx.availableAudio() >= static_cast<std::size_t>(sleipnir_detail::VOICE_FRAMES_PER_SF)
+                                          * static_cast<std::size_t>(kFss))
+            << "RX must emit one 40 ms PCM frame per voice frame";
+        expect(rms(rx._audio_buf) > 0.01) << "decoded audio must not be silence";
+        tx.stop();
+        rx.stop();
     };
 };
 

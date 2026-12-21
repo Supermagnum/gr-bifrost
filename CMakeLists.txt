@@ -25,13 +25,20 @@ option(GR_SLEIPNIR4_BUILD_TESTS "Build Boost.UT unit tests" ON)
 # --- Required: gnuradio4 core ---
 find_package(gnuradio4 REQUIRED CONFIG)
 
-# --- Required: gr-opus (for Opus PDU message types in tests) ---
+# --- Required: libopus (gr-opus uses the same library) ---
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PC_OPUS REQUIRED IMPORTED_TARGET opus)
+
+# --- Required: gr-opus (GNU Radio 4 headers; PDU types and codec blocks) ---
 find_package(gnuradio4-gr-opus QUIET CONFIG)
 if(NOT gnuradio4-gr-opus_FOUND)
-  message(STATUS "gr-sleipnir4: gnuradio4::gr-opus not found via find_package; tests will not link against it")
-  set(GR_SLEIPNIR4_HAVE_OPUS OFF)
+  find_package(gr-opus4 QUIET CONFIG)
+endif()
+if(gnuradio4-gr-opus_FOUND OR gr-opus4_FOUND)
+  message(STATUS "gr-sleipnir4: gr-opus GNU Radio 4 package found")
+  set(GR_SLEIPNIR4_HAVE_OPUS ON)
 else()
-  message(STATUS "gr-sleipnir4: gnuradio4::gr-opus found")
+  message(STATUS "gr-sleipnir4: gr-opus CMake package not found; linking libopus directly (same codec as gr-opus)")
   set(GR_SLEIPNIR4_HAVE_OPUS ON)
 endif()
 
@@ -75,7 +82,12 @@ target_include_directories(
 target_link_libraries(gnuradio4-gr-sleipnir
   INTERFACE
     gnuradio4::gnuradio-core
-    gnuradio4::gnuradio-blocklib-core)
+    gnuradio4::gnuradio-blocklib-core
+    PkgConfig::PC_OPUS)
+
+if(TARGET gnuradio4::gr-opus)
+  target_link_libraries(gnuradio4-gr-sleipnir INTERFACE gnuradio4::gr-opus)
+endif()
 
 if(GR_SLEIPNIR4_HAVE_OPENSSL)
   target_compile_definitions(gnuradio4-gr-sleipnir INTERFACE GR_SLEIPNIR4_HAVE_OPENSSL)

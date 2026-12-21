@@ -8,6 +8,7 @@
 #include <gnuradio-4.0/Port.hpp>
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/annotated.hpp>
+#include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
 #include <algorithm>
@@ -29,16 +30,11 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SleipnirTxHier)
  *               of the assembled superframe payload once a full superframe has
  *               been accumulated.
  *
- * Accumulation:
- *   The block accumulates float samples into frames of frame_size_samples
- *   samples each.  Once frames_per_superframe frames have been accumulated
- *   it assembles a superframe and emits it on control_out.
- *
- * frame_size_samples defaults to 1920 (48 kHz * 40 ms).  Change it to a
- * smaller value in tests to avoid allocating large buffers.
+ * Each voice frame is 40 ms of 48 kHz audio (1920 samples), encoded with Opus
+ * CBR at 7800 bit/s so the packet fits the existing 39 stored payload bytes.
  */
 struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
-    using Description = gr::Doc<"Accumulate float32 audio, assemble and emit superframe PDU on control_out.">;
+    using Description = gr::Doc<"Accumulate float32 audio, Opus-encode, assemble and emit superframe PDU on control_out.">;
 
     gr::PortIn<float> in{};
     gr::MsgPortOut    control_out{};
@@ -58,42 +54,50 @@ struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
 
     std::vector<float>         _sample_buf{};
     std::uint32_t              _superframe_counter{0U};
+    detail::OpusVoiceEncoder   _encoder{};
 
     int effectiveFrameSizeSamples() const noexcept
     {
         const int fss = static_cast<int>(frame_size_samples);
-        return (fss > 0) ? fss : 1920;
+        return (fss > 0) ? fss : detail::kOpusFrameSamples;
     }
+
+    void start() noexcept { _encoder.reset(); }
+
+    void stop() noexcept { _encoder.reset(); }
 
     void emitSuperframe() noexcept
     {
-        // Each voice frame contributes voice_frame_bytes worth of "opus data".
-        // For GR4 we synthesise a flat Opus byte vector from the sample buffer.
-        const int  fps     = static_cast<int>(frames_per_superframe);
-        const int  opBytes = static_cast<int>(voice_frame_bytes);
-        const std::size_t total_opus = static_cast<std::size_t>(fps) * static_cast<std::size_t>(opBytes);
-
-        // Build synthetic 40-byte Opus frames: copy samples (float→uint8 clipped) per frame.
-        const std::size_t fss    = static_cast<std::size_t>(effectiveFrameSizeSamples());
-        const std::size_t nvoice = std::min(static_cast<std::size_t>(fps),
+        const int         fps     = static_cast<int>(frames_per_superframe);
+        const std::size_t fss     = static_cast<std::size_t>(effectiveFrameSizeSamples());
+        const std::size_t nvoice  = std::min(static_cast<std::size_t>(std::max(fps, 0)),
                                             detail::VOICE_FRAMES_PER_SF);
 
-        // We only use VOICE_FRAMES_PER_SF (24) voice frames regardless of frames_per_superframe.
         std::vector<std::uint8_t> opus_data_960(detail::VOICE_FRAMES_PER_SF * detail::OPUS_BYTES_PER_FRAME, 0U);
-        for (std::size_t f = 0UZ; f < nvoice && f < static_cast<std::size_t>(fps); ++f) {
+        std::vector<float>        frame_pcm(static_cast<std::size_t>(detail::kOpusFrameSamples), 0.0F);
+
+        for (std::size_t f = 0UZ; f < nvoice; ++f) {
+            std::fill(frame_pcm.begin(), frame_pcm.end(), 0.0F);
             const std::size_t sample_start = f * fss;
-            for (std::size_t b = 0UZ; b < detail::OPUS_BYTES_PER_FRAME; ++b) {
-                const std::size_t si = sample_start + b;
-                if (si < _sample_buf.size()) {
-                    const float       s = _sample_buf[si];
-                    const float       clamped = std::max(-1.0F, std::min(1.0F, s));
-                    opus_data_960[f * detail::OPUS_BYTES_PER_FRAME + b]
-                        = static_cast<std::uint8_t>((clamped * 127.0F) + 128.0F);
-                }
+            const std::size_t copy_n =
+                (sample_start < _sample_buf.size())
+                    ? std::min({fss, _sample_buf.size() - sample_start,
+                                static_cast<std::size_t>(detail::kOpusFrameSamples)})
+                    : 0UZ;
+            if (copy_n > 0UZ) {
+                std::copy(_sample_buf.begin() + static_cast<std::ptrdiff_t>(sample_start),
+                          _sample_buf.begin() + static_cast<std::ptrdiff_t>(sample_start + copy_n),
+                          frame_pcm.begin());
+            }
+            std::span<std::uint8_t> packet(opus_data_960.data() + f * detail::OPUS_BYTES_PER_FRAME,
+                                           detail::OPUS_BYTES_PER_FRAME);
+            if (!_encoder.encodeFrame(std::span<const float>(frame_pcm), packet)) {
+                std::fill(packet.begin(), packet.end(), static_cast<std::uint8_t>(0));
             }
         }
 
-        // Build superframe with sync frame prepended (always on first SF for tests)
+        // Sync frames are used when signing is disabled; signed Frame 0 is the
+        // documented sync marker when enable_signing is true.
         const bool prepend_sync = static_cast<bool>(enable_signing) == false;
         auto assembled = detail::assembleFrames(
             std::span<const std::uint8_t>(opus_data_960),
@@ -103,7 +107,6 @@ struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
 
         ++_superframe_counter;
 
-        // Publish
         gr::property_map body;
         body[gr::convert_string_domain(std::string_view("pdu_bytes"))]
             = gr::pmt::Value(gr::Tensor<std::uint8_t>(std::move(assembled)));
@@ -113,24 +116,21 @@ struct SleipnirTxHier : gr::Block<SleipnirTxHier, gr::NoTagPropagation> {
         auto w = control_out.streamWriter().template reserve<gr::SpanReleasePolicy::ProcessAll>(1UZ);
         w[0]   = std::move(msg);
         w.publish(1UZ);
-
-        (void)total_opus; // used for documentation
     }
 
     [[nodiscard]] gr::work::Status processBulk(std::span<const float> input) noexcept
     {
         const int   fps = static_cast<int>(frames_per_superframe);
         const int   fss = effectiveFrameSizeSamples();
-        // Total samples needed for one complete superframe
-        const std::size_t required = static_cast<std::size_t>(fps) * static_cast<std::size_t>(fss);
+        const std::size_t required = static_cast<std::size_t>(std::max(fps, 0)) * static_cast<std::size_t>(std::max(fss, 0));
+        if (required == 0UZ) {
+            return gr::work::Status::OK;
+        }
 
-        // Accumulate
         _sample_buf.insert(_sample_buf.end(), input.begin(), input.end());
 
-        // Emit superframe(s) whenever we have enough samples
         while (_sample_buf.size() >= required) {
             emitSuperframe();
-            // Discard consumed samples
             _sample_buf.erase(_sample_buf.begin(),
                               _sample_buf.begin() + static_cast<std::ptrdiff_t>(required));
         }

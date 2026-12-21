@@ -5,6 +5,7 @@
 // Umbrella header: includes all public gr-sleipnir4 blocks.
 
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
+#include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
 #include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
 #include <gnuradio-4.0/sleipnir/TextMessageAssembler.hpp>

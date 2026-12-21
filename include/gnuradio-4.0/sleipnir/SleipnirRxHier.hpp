@@ -8,9 +8,11 @@
 #include <gnuradio-4.0/Port.hpp>
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/annotated.hpp>
+#include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
 #include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -31,14 +33,9 @@ GR_REGISTER_BLOCK(gnuradio4::sleipnir::SleipnirRxHier)
  *              total_frames, sync_detected).
  * Stream out:  float32 audio samples.  Silence (0.0f) is output when no
  *              valid frame is available; decoded Opus PCM otherwise.
- *
- * The GR4 unified scheduler calls processMessages() when LDPC decoded PDUs
- * arrive and calls processBulk() whenever output samples are requested.
- * Internally a small float buffer is maintained so that decoded audio is
- * drained over multiple processBulk calls.
  */
 struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
-    using Description = gr::Doc<"Receive LDPC-decoded superframe PDU, emit float32 audio and status.">;
+    using Description = gr::Doc<"Receive LDPC-decoded superframe PDU, Opus-decode, emit float32 audio and status.">;
 
     gr::PortOut<float> out{};
     gr::MsgPortIn      ldpc_decoded_in{};
@@ -51,11 +48,17 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
     GR_MAKE_REFLECTABLE(SleipnirRxHier, out, ldpc_decoded_in, status_out,
                         local_callsign, require_signatures, mac_key);
 
-    std::vector<float> _audio_buf{};
-    gr::Size_t         _frame_error_count{0U};
-    gr::Size_t         _total_frames_received{0U};
-    bool               _sync_detected{false};
-    bool               _has_audio{false};
+    std::vector<float>       _audio_buf{};
+    std::size_t              _audio_read{0UZ};
+    gr::Size_t               _frame_error_count{0U};
+    gr::Size_t               _total_frames_received{0U};
+    bool                     _sync_detected{false};
+    bool                     _has_audio{false};
+    detail::OpusVoiceDecoder _decoder{};
+
+    void start() noexcept { _decoder.reset(); }
+
+    void stop() noexcept { _decoder.reset(); }
 
     void publishStatus(float fer, gr::Size_t errors, gr::Size_t total, bool sync) noexcept
     {
@@ -70,6 +73,22 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
         auto w = status_out.streamWriter().template reserve<gr::SpanReleasePolicy::ProcessAll>(1UZ);
         w[0]   = std::move(msg);
         w.publish(1UZ);
+    }
+
+    void appendDecodedFrame(std::span<const std::uint8_t> opus_bytes) noexcept
+    {
+        std::array<float, static_cast<std::size_t>(detail::kOpusFrameSamples)> pcm{};
+        if (_decoder.decodeFrame(opus_bytes, std::span<float>(pcm))) {
+            _has_audio = true;
+            _audio_buf.insert(_audio_buf.end(), pcm.begin(), pcm.end());
+        } else {
+            _audio_buf.insert(_audio_buf.end(), static_cast<std::size_t>(detail::kOpusFrameSamples), 0.0F);
+        }
+    }
+
+    void appendSilenceFrame() noexcept
+    {
+        _audio_buf.insert(_audio_buf.end(), static_cast<std::size_t>(detail::kOpusFrameSamples), 0.0F);
     }
 
     // Called directly in tests and by the scheduler when messages arrive.
@@ -114,22 +133,11 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
             if (frame[0] != detail::FRAME_TYPE_VOICE) {
                 ++_frame_error_count;
                 ++errors;
-                // Emit silence samples for the failed frame
-                const std::size_t silence_samples = 1920UZ; // 48kHz * 40ms
-                _audio_buf.insert(_audio_buf.end(), silence_samples, 0.0F);
+                appendSilenceFrame();
                 continue;
             }
 
-            // Convert stored Opus bytes (bytes 1-39) to float samples.
-            // Since we do not have a real Opus decoder here, we convert the
-            // raw bytes to float in [-1,1] as a placeholder that at least
-            // produces non-zero output, allowing tests to distinguish decoded
-            // audio from silence.
-            _has_audio = true;
-            for (std::size_t b = 1UZ; b <= detail::OPUS_STORED_BYTES; ++b) {
-                const float s = (static_cast<float>(frame[b]) - 128.0F) / 128.0F;
-                _audio_buf.push_back(s);
-            }
+            appendDecodedFrame(frame.subspan(1UZ, detail::OPUS_STORED_BYTES));
         }
 
         const float fer = (_total_frames_received > gr::Size_t{0U})
@@ -138,6 +146,7 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
             : 0.0F;
 
         publishStatus(fer, _frame_error_count, _total_frames_received, sync || _sync_detected);
+        (void)errors;
     }
 
     void processMessages(gr::MsgPortIn& /*port*/, gr::Message msg) noexcept
@@ -145,23 +154,37 @@ struct SleipnirRxHier : gr::Block<SleipnirRxHier, gr::NoTagPropagation> {
         handleLdpcDecodedPdu(std::move(msg));
     }
 
+    [[nodiscard]] std::size_t availableAudio() const noexcept
+    {
+        return (_audio_buf.size() > _audio_read) ? (_audio_buf.size() - _audio_read) : 0UZ;
+    }
+
     [[nodiscard]] gr::work::Status processBulk(gr::OutputSpanLike auto& output) noexcept
     {
-        const std::size_t n = output.size();
-        if (_audio_buf.size() >= n) {
-            // Drain from audio buffer
-            std::copy(_audio_buf.begin(),
-                      _audio_buf.begin() + static_cast<std::ptrdiff_t>(n),
+        const std::size_t n     = output.size();
+        const std::size_t avail = availableAudio();
+        if (avail >= n) {
+            std::copy(_audio_buf.begin() + static_cast<std::ptrdiff_t>(_audio_read),
+                      _audio_buf.begin() + static_cast<std::ptrdiff_t>(_audio_read + n),
                       output.begin());
-            _audio_buf.erase(_audio_buf.begin(),
-                             _audio_buf.begin() + static_cast<std::ptrdiff_t>(n));
+            _audio_read += n;
         } else {
-            // Silence fill
-            const std::size_t avail = _audio_buf.size();
-            std::copy(_audio_buf.begin(), _audio_buf.end(), output.begin());
+            if (avail > 0UZ) {
+                std::copy(_audio_buf.begin() + static_cast<std::ptrdiff_t>(_audio_read),
+                          _audio_buf.end(),
+                          output.begin());
+            }
             std::fill(output.begin() + static_cast<std::ptrdiff_t>(avail),
                       output.begin() + static_cast<std::ptrdiff_t>(n), 0.0F);
+            _audio_read = _audio_buf.size();
+        }
+        if (_audio_read > 0UZ && _audio_read == _audio_buf.size()) {
             _audio_buf.clear();
+            _audio_read = 0UZ;
+        } else if (_audio_read > 4096UZ) {
+            _audio_buf.erase(_audio_buf.begin(),
+                             _audio_buf.begin() + static_cast<std::ptrdiff_t>(_audio_read));
+            _audio_read = 0UZ;
         }
         output.publish(n);
         return gr::work::Status::OK;
