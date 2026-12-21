@@ -436,7 +436,7 @@ def _track_frame_pilots(rx: np.ndarray, tx_bytes: bytes, block: int = 8, coded: 
             slp = rx[start : start + 8]
         else:
             ref = voice_pilots
-            slp = np.concatenate([rx[start : start + 4], rx[start + 46 * 4 : start + 48 * 4]])
+            slp = np.concatenate([rx[start : start + 4], rx[start + 47 * 4 : start + 48 * 4]])
         denom = np.vdot(ref, ref)
         if abs(denom) > 0:
             measured = np.vdot(ref, slp) / denom
