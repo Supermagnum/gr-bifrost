@@ -72,7 +72,7 @@ Module license: **GPLv3**.
 - **Sync and loss recovery.** GR4 RX correlates the sync word, realigns after repeated losses, rejects frames that fail CRC-16 or LDPC, and fills lost voice slots with Opus PLC.
 - **Optional signing.** With OpenSSL, TX can prepend a 64-byte ECDSA auth frame. RX verifies it when `require_signatures=true`.
 - **Text messaging (GR4):** `TextMessageAssembler` / `TextMessageParser`, superframe TEXT trailer, M17 KISS bridge (`python/bifrost/kiss_bridge.py`).
-- **ITU results:** coded 3-seed sweep in `tests/itu_vhf_results/coded_3seed/`.
+- **ITU results:** coded 3-seed sweep in `tests/itu_vhf_results/coded_3seed_7500/`.
 
 ---
 
@@ -214,38 +214,38 @@ The gr-opus module is a separate GNU Radio Out-of-Tree (OOT) module available at
 
 ## Performance
 
-These figures are from the coded ITU VHF sweep in `tests/itu_vhf_results/coded_3seed/`. Each scenario / SNR / offset row is the mean and sample standard deviation of 3 seeds. SNR is requested Es/N0 on one QPSK symbol stream. The chain is Opus 48 kHz, 48-byte CRC-16 version 2 frames, LDPC encode, QPSK LLRs, soft LDPC decode, then parse.
+These figures are from the coded ITU VHF sweep in `tests/itu_vhf_results/coded_3seed_7500/`. Each scenario / SNR / offset row is the mean and sample standard deviation of 3 seeds. SNR is requested Es/N0 on one QPSK symbol stream at 7500 symbols per second. The chain is Opus 48 kHz, 48-byte CRC-16 version 2 frames, LDPC encode, QPSK LLRs, soft LDPC decode, then parse. The earlier `coded_3seed` directory is superseded.
 
-Operational SNR is the lowest requested Es/N0 at which mean FER is strictly less than 0.05. Vehicle rows do not reach that mean FER by 15 dB.
+Operational SNR is the lowest requested Es/N0 at which mean FER is strictly less than 0.05. Urban, walking, and vehicle rows do not reach that mean FER by 15 dB.
 
 | Scenario | Op.SNR (mean FER < 5%) | FER mean at 15 dB | PESQ mean at 15 dB |
 |----------|------------------------|-------------------|--------------------|
-| rural_open | 6 dB | 0.0000 | 3.5995 |
-| to_repeater | 7 dB | 0.0000 | 3.5995 |
-| urban_stationary | 8 dB | 0.0133 | 3.1897 |
-| walking_city | 12 dB | 0.0303 | 3.0020 |
-| vehicle_50kmh | >15 dB | 0.1042 | 2.3742 |
-| vehicle_120kmh | >15 dB | 0.1224 | 2.0181 |
+| rural_open | 10 dB | 0.0000 | 3.5995 |
+| to_repeater | 9 dB | 0.0073 | 3.4983 |
+| urban_stationary | >15 dB | 0.1249 | 2.4842 |
+| walking_city | >15 dB | 0.1297 | 2.1290 |
+| vehicle_50kmh | >15 dB | 0.2558 | 1.5320 |
+| vehicle_120kmh | >15 dB | 0.4509 | 1.2005 |
 
-On this speech clip, codec-only PESQ is 3.5995 and codec-only STOI is 0.9556. Rows with mean FER 0 report those same scores. Vehicle channels remain above the 5 percent mean-FER target at 15 dB. The earlier one-seed urban claim that negative CFO was clearly worse than positive CFO does not hold across the three seeds; seed-level FER and PESQ gaps change sign.
+On this speech clip, codec-only PESQ is 3.5995 and codec-only STOI is 0.9556. Rows with mean FER 0 report those same scores. Urban, walking, and vehicle channels remain above the 5 percent mean-FER target at 15 dB. Across the three seeds, a consistent urban_stationary advantage of negative CFO over positive CFO does not hold; seed-level FER and PESQ gaps change sign.
 
 Graphs from the same mean table:
 
-- [FER vs Es/N0](tests/itu_vhf_results/coded_3seed/fer_vs_snr.png)
-- [PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed/pesq_vs_snr.png)
-- [BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed/ber_after_ldpc_vs_snr.png)
-- [STOI vs Es/N0](tests/itu_vhf_results/coded_3seed/stoi_vs_snr.png)
-- [urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed/urban_stationary_cfo_fer_vs_snr.png)
+- [FER vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/fer_vs_snr.png)
+- [PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/pesq_vs_snr.png)
+- [BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/ber_after_ldpc_vs_snr.png)
+- [STOI vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/stoi_vs_snr.png)
+- [urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed_7500/urban_stationary_cfo_fer_vs_snr.png)
 
-![FER vs Es/N0](tests/itu_vhf_results/coded_3seed/fer_vs_snr.png)
+![FER vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/fer_vs_snr.png)
 
-![PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed/pesq_vs_snr.png)
+![PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/pesq_vs_snr.png)
 
-![BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed/ber_after_ldpc_vs_snr.png)
+![BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/ber_after_ldpc_vs_snr.png)
 
-![STOI vs Es/N0](tests/itu_vhf_results/coded_3seed/stoi_vs_snr.png)
+![STOI vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/stoi_vs_snr.png)
 
-![urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed/urban_stationary_cfo_fer_vs_snr.png)
+![urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed_7500/urban_stationary_cfo_fer_vs_snr.png)
 
 The full 15 dB mean+/-std table is in [ITU VHF results](#itu-vhf-results). Column definitions are in [Reading the test results](#reading-the-test-results).
 
@@ -482,88 +482,87 @@ Older **`pytest`** scripts and **`tests/run_all_functionality_tests.sh`** target
 
 ### ITU VHF results
 
-`tests/test_itu_vhf_channel.py --ldpc` writes the coded 3-seed sweep to `tests/itu_vhf_results/coded_3seed/`. Per-seed rows are in `results.csv` / `results.json`. Means and spread are in `results_mean.csv` / `results_mean.json`. The summary is `SUMMARY.md`. `--no-ldpc` runs the uncoded chain. The chain is Opus encode, 48-byte frame assemble with CRC-16, LDPC encode, one QPSK symbol channel, QPSK LLRs, soft LDPC decode, parse, then Opus decode. Column meanings, units, and the FER under 5 percent target are in [Reading the test results](#reading-the-test-results).
+`tests/test_itu_vhf_channel.py --ldpc --out tests/itu_vhf_results/coded_3seed_7500` writes the coded 3-seed sweep at 7500 symbols per second. Per-seed rows are in `results.csv` / `results.json`. Means and spread are in `results_mean.csv` / `results_mean.json`. The summary is `SUMMARY.md`. `--no-ldpc` runs the uncoded chain. The chain is Opus encode, 48-byte frame assemble with CRC-16, LDPC encode, one QPSK symbol channel, QPSK LLRs, soft LDPC decode, parse, then Opus decode. Column meanings, units, and the FER under 5 percent target are in [Reading the test results](#reading-the-test-results).
 
 The 15 dB rows from `results_mean.csv` (maximum SNR in the default sweep) are:
 
 | Scenario | SNR (dB) | FER mean+/-std | BER before LDPC mean+/-std | BER after LDPC mean+/-std | PESQ mean+/-std | STOI mean+/-std |
-|----------|----------|----------------|----------------------------|---------------------------|-----------------|-----------------|
-| rural_open | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| rural_open_cfo_+1000Hz | 15 | 0.0000+/-0.0000 | 0.000002+/-0.000003 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| rural_open_cfo_+100Hz | 15 | 0.0024+/-0.0042 | 0.000067+/-0.000117 | 0.000009+/-0.000016 | 3.4787+/-0.2093 | 0.9521+/-0.0061 |
-| rural_open_cfo_+500Hz | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| rural_open_cfo_-1000Hz | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| rural_open_cfo_-100Hz | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| rural_open_cfo_-500Hz | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| to_repeater | 15 | 0.0000+/-0.0000 | 0.000000+/-0.000000 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| to_repeater_cfo_+1000Hz | 15 | 0.0000+/-0.0000 | 0.000002+/-0.000003 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| to_repeater_cfo_+100Hz | 15 | 0.0000+/-0.0000 | 0.000002+/-0.000003 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| to_repeater_cfo_+500Hz | 15 | 0.0000+/-0.0000 | 0.000002+/-0.000003 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| to_repeater_cfo_-1000Hz | 15 | 0.0000+/-0.0000 | 0.000051+/-0.000088 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| to_repeater_cfo_-100Hz | 15 | 0.0000+/-0.0000 | 0.000009+/-0.000008 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| to_repeater_cfo_-500Hz | 15 | 0.0000+/-0.0000 | 0.000076+/-0.000131 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
-| urban_stationary | 15 | 0.0133+/-0.0117 | 0.002294+/-0.002127 | 0.001802+/-0.001635 | 3.1897+/-0.4238 | 0.9432+/-0.0157 |
-| urban_stationary_cfo_+1000Hz | 15 | 0.0170+/-0.0151 | 0.001551+/-0.001590 | 0.000903+/-0.001095 | 3.0203+/-0.5161 | 0.9297+/-0.0242 |
-| urban_stationary_cfo_+100Hz | 15 | 0.0145+/-0.0126 | 0.001267+/-0.001096 | 0.000660+/-0.000879 | 3.4042+/-0.3383 | 0.9479+/-0.0134 |
-| urban_stationary_cfo_+500Hz | 15 | 0.0085+/-0.0147 | 0.001242+/-0.001971 | 0.000887+/-0.001536 | 3.4238+/-0.3044 | 0.9474+/-0.0143 |
-| urban_stationary_cfo_-1000Hz | 15 | 0.0243+/-0.0237 | 0.003819+/-0.005611 | 0.003226+/-0.005441 | 3.3088+/-0.2538 | 0.9363+/-0.0195 |
-| urban_stationary_cfo_-100Hz | 15 | 0.0145+/-0.0252 | 0.002963+/-0.005040 | 0.002446+/-0.004237 | 3.3205+/-0.4832 | 0.9347+/-0.0361 |
-| urban_stationary_cfo_-500Hz | 15 | 0.0085+/-0.0147 | 0.001345+/-0.002275 | 0.000915+/-0.001585 | 3.5646+/-0.0605 | 0.9544+/-0.0020 |
-| vehicle_120kmh | 15 | 0.1224+/-0.0283 | 0.023432+/-0.007937 | 0.017108+/-0.006677 | 2.0181+/-0.3280 | 0.8689+/-0.0349 |
-| vehicle_120kmh_cfo_+1000Hz | 15 | 0.1152+/-0.0021 | 0.028045+/-0.003157 | 0.022058+/-0.002506 | 2.0826+/-0.1886 | 0.8643+/-0.0227 |
-| vehicle_120kmh_cfo_+100Hz | 15 | 0.1042+/-0.0180 | 0.025173+/-0.008216 | 0.018210+/-0.006669 | 2.2109+/-0.2381 | 0.8891+/-0.0269 |
-| vehicle_120kmh_cfo_+500Hz | 15 | 0.1224+/-0.0111 | 0.026080+/-0.008279 | 0.019745+/-0.005981 | 2.2252+/-0.1534 | 0.8941+/-0.0080 |
-| vehicle_120kmh_cfo_-1000Hz | 15 | 0.1455+/-0.0221 | 0.029421+/-0.008180 | 0.021844+/-0.006859 | 1.8476+/-0.2635 | 0.8295+/-0.0364 |
-| vehicle_120kmh_cfo_-100Hz | 15 | 0.1115+/-0.0055 | 0.026393+/-0.003992 | 0.020682+/-0.004148 | 2.2376+/-0.4685 | 0.8732+/-0.0198 |
-| vehicle_120kmh_cfo_-500Hz | 15 | 0.1224+/-0.0509 | 0.024341+/-0.010694 | 0.018857+/-0.009550 | 1.9822+/-0.3406 | 0.8384+/-0.0591 |
-| vehicle_50kmh | 15 | 0.1042+/-0.0291 | 0.017292+/-0.006820 | 0.013706+/-0.005208 | 2.3742+/-0.2550 | 0.8882+/-0.0275 |
-| vehicle_50kmh_cfo_+1000Hz | 15 | 0.0958+/-0.0374 | 0.021469+/-0.009069 | 0.017598+/-0.007579 | 2.2501+/-0.4695 | 0.8701+/-0.0540 |
-| vehicle_50kmh_cfo_+100Hz | 15 | 0.1188+/-0.0303 | 0.022450+/-0.013562 | 0.017566+/-0.012199 | 2.0679+/-0.3406 | 0.8633+/-0.0498 |
-| vehicle_50kmh_cfo_+500Hz | 15 | 0.1055+/-0.0254 | 0.016536+/-0.008434 | 0.012191+/-0.007323 | 2.1612+/-0.1584 | 0.8706+/-0.0150 |
-| vehicle_50kmh_cfo_-1000Hz | 15 | 0.0958+/-0.0213 | 0.017837+/-0.000938 | 0.014242+/-0.001389 | 2.3606+/-0.3509 | 0.8739+/-0.0565 |
-| vehicle_50kmh_cfo_-100Hz | 15 | 0.0655+/-0.0364 | 0.009577+/-0.005584 | 0.007099+/-0.004691 | 2.5599+/-0.2636 | 0.8945+/-0.0282 |
-| vehicle_50kmh_cfo_-500Hz | 15 | 0.0715+/-0.0236 | 0.010387+/-0.002874 | 0.007342+/-0.003163 | 2.4844+/-0.3938 | 0.8997+/-0.0218 |
-| walking_city | 15 | 0.0303+/-0.0263 | 0.003946+/-0.004215 | 0.002813+/-0.003290 | 3.0020+/-0.5680 | 0.9199+/-0.0435 |
-| walking_city_cfo_+1000Hz | 15 | 0.0364+/-0.0227 | 0.006429+/-0.005493 | 0.005152+/-0.004981 | 3.1013+/-0.1756 | 0.9316+/-0.0173 |
-| walking_city_cfo_+100Hz | 15 | 0.0412+/-0.0373 | 0.004884+/-0.004105 | 0.003589+/-0.003137 | 2.9555+/-0.6082 | 0.9192+/-0.0364 |
-| walking_city_cfo_+500Hz | 15 | 0.0230+/-0.0151 | 0.003426+/-0.002582 | 0.002547+/-0.002273 | 3.1718+/-0.3499 | 0.9377+/-0.0151 |
-| walking_city_cfo_-1000Hz | 15 | 0.0485+/-0.0179 | 0.007818+/-0.001926 | 0.006199+/-0.002183 | 2.7993+/-0.2044 | 0.9089+/-0.0073 |
-| walking_city_cfo_-100Hz | 15 | 0.0279+/-0.0242 | 0.005387+/-0.006940 | 0.004404+/-0.006120 | 3.0565+/-0.3113 | 0.9319+/-0.0196 |
-| walking_city_cfo_-500Hz | 15 | 0.0315+/-0.0422 | 0.005886+/-0.009523 | 0.004561+/-0.007826 | 3.0979+/-0.4166 | 0.9279+/-0.0294 |
-
+|---------|----------|----------------|----------------------------|---------------------------|-----------------|-----------------|
+| rural_open | 15 | 0.0000+/-0.0000 | 0.000080+/-0.000074 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| rural_open_cfo_+1000Hz | 15 | 0.0024+/-0.0021 | 0.000276+/-0.000100 | 0.000006+/-0.000005 | 3.5314+/-0.0708 | 0.9542+/-0.0017 |
+| rural_open_cfo_+100Hz | 15 | 0.0218+/-0.0378 | 0.004028+/-0.006960 | 0.003718+/-0.006440 | 3.3550+/-0.4235 | 0.9427+/-0.0223 |
+| rural_open_cfo_+500Hz | 15 | 0.0255+/-0.0255 | 0.002241+/-0.002328 | 0.001553+/-0.001798 | 3.0708+/-0.4585 | 0.9277+/-0.0255 |
+| rural_open_cfo_-1000Hz | 15 | 0.0012+/-0.0021 | 0.000282+/-0.000222 | 0.000003+/-0.000005 | 3.5911+/-0.0146 | 0.9556+/-0.0000 |
+| rural_open_cfo_-100Hz | 15 | 0.0473+/-0.0274 | 0.003601+/-0.002709 | 0.001458+/-0.001284 | 2.8443+/-0.5104 | 0.9096+/-0.0319 |
+| rural_open_cfo_-500Hz | 15 | 0.0012+/-0.0021 | 0.000103+/-0.000131 | 0.000003+/-0.000005 | 3.5995+/-0.0001 | 0.9556+/-0.0000 |
+| to_repeater | 15 | 0.0073+/-0.0126 | 0.000434+/-0.000740 | 0.000129+/-0.000224 | 3.4983+/-0.1752 | 0.9532+/-0.0041 |
+| to_repeater_cfo_+1000Hz | 15 | 0.0073+/-0.0126 | 0.000939+/-0.001539 | 0.000698+/-0.001208 | 3.4897+/-0.1902 | 0.9477+/-0.0137 |
+| to_repeater_cfo_+100Hz | 15 | 0.0085+/-0.0147 | 0.000728+/-0.000956 | 0.000372+/-0.000645 | 3.5310+/-0.1186 | 0.9533+/-0.0040 |
+| to_repeater_cfo_+500Hz | 15 | 0.0061+/-0.0105 | 0.000383+/-0.000566 | 0.000088+/-0.000153 | 3.4689+/-0.2261 | 0.9516+/-0.0069 |
+| to_repeater_cfo_-1000Hz | 15 | 0.0012+/-0.0021 | 0.000185+/-0.000223 | 0.000016+/-0.000027 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater_cfo_-100Hz | 15 | 0.0000+/-0.0000 | 0.000114+/-0.000164 | 0.000000+/-0.000000 | 3.5995+/-0.0000 | 0.9556+/-0.0000 |
+| to_repeater_cfo_-500Hz | 15 | 0.0133+/-0.0231 | 0.001469+/-0.002365 | 0.001124+/-0.001946 | 3.3738+/-0.3909 | 0.9462+/-0.0163 |
+| urban_stationary | 15 | 0.1249+/-0.0326 | 0.019051+/-0.007838 | 0.016231+/-0.007447 | 2.4842+/-0.7310 | 0.8536+/-0.0786 |
+| urban_stationary_cfo_+1000Hz | 15 | 0.1212+/-0.0392 | 0.011126+/-0.006320 | 0.007169+/-0.007054 | 2.1929+/-0.1498 | 0.8214+/-0.0528 |
+| urban_stationary_cfo_+100Hz | 15 | 0.0958+/-0.0172 | 0.011157+/-0.007581 | 0.007866+/-0.008281 | 2.7327+/-0.2863 | 0.8979+/-0.0374 |
+| urban_stationary_cfo_+500Hz | 15 | 0.1624+/-0.1656 | 0.027906+/-0.040924 | 0.024258+/-0.039000 | 2.1255+/-0.7592 | 0.7945+/-0.1520 |
+| urban_stationary_cfo_-1000Hz | 15 | 0.0788+/-0.0409 | 0.012696+/-0.008483 | 0.010117+/-0.007862 | 2.6171+/-0.6452 | 0.8766+/-0.0772 |
+| urban_stationary_cfo_-100Hz | 15 | 0.0776+/-0.0938 | 0.009541+/-0.012606 | 0.006944+/-0.010477 | 2.8545+/-0.8424 | 0.8907+/-0.0847 |
+| urban_stationary_cfo_-500Hz | 15 | 0.2024+/-0.1841 | 0.032588+/-0.030657 | 0.028169+/-0.026868 | 2.2317+/-1.2131 | 0.8034+/-0.1571 |
+| vehicle_120kmh | 15 | 0.4509+/-0.0202 | 0.174680+/-0.003959 | 0.124309+/-0.006448 | 1.2005+/-0.0226 | 0.6155+/-0.0278 |
+| vehicle_120kmh_cfo_+1000Hz | 15 | 0.4824+/-0.0222 | 0.172883+/-0.007768 | 0.120180+/-0.008652 | 1.1945+/-0.0146 | 0.5648+/-0.0154 |
+| vehicle_120kmh_cfo_+100Hz | 15 | 0.5030+/-0.0484 | 0.180604+/-0.019103 | 0.129106+/-0.012204 | 1.1895+/-0.0482 | 0.5463+/-0.0814 |
+| vehicle_120kmh_cfo_+500Hz | 15 | 0.4412+/-0.0454 | 0.165187+/-0.011504 | 0.114552+/-0.007664 | 1.2115+/-0.0413 | 0.6022+/-0.0464 |
+| vehicle_120kmh_cfo_-1000Hz | 15 | 0.4776+/-0.0418 | 0.182917+/-0.009791 | 0.129123+/-0.006332 | 1.2478+/-0.0242 | 0.6344+/-0.0364 |
+| vehicle_120kmh_cfo_-100Hz | 15 | 0.4339+/-0.0242 | 0.163618+/-0.014934 | 0.115404+/-0.010920 | 1.2611+/-0.0322 | 0.6656+/-0.0331 |
+| vehicle_120kmh_cfo_-500Hz | 15 | 0.4812+/-0.0460 | 0.177163+/-0.027730 | 0.127058+/-0.022411 | 1.2133+/-0.0233 | 0.6125+/-0.0215 |
+| vehicle_50kmh | 15 | 0.2558+/-0.0168 | 0.069148+/-0.011596 | 0.048883+/-0.010685 | 1.5320+/-0.0940 | 0.7920+/-0.0104 |
+| vehicle_50kmh_cfo_+1000Hz | 15 | 0.2449+/-0.0402 | 0.076496+/-0.019761 | 0.055818+/-0.017290 | 1.5222+/-0.1057 | 0.7898+/-0.0424 |
+| vehicle_50kmh_cfo_+100Hz | 15 | 0.2509+/-0.0334 | 0.066238+/-0.009173 | 0.048125+/-0.009386 | 1.5153+/-0.0938 | 0.7544+/-0.0598 |
+| vehicle_50kmh_cfo_+500Hz | 15 | 0.2667+/-0.0522 | 0.074411+/-0.015358 | 0.053725+/-0.011014 | 1.5689+/-0.0954 | 0.8010+/-0.0111 |
+| vehicle_50kmh_cfo_-1000Hz | 15 | 0.2594+/-0.0042 | 0.066336+/-0.011117 | 0.047765+/-0.010756 | 1.4748+/-0.0677 | 0.7545+/-0.0381 |
+| vehicle_50kmh_cfo_-100Hz | 15 | 0.2303+/-0.0365 | 0.069367+/-0.014642 | 0.051446+/-0.014063 | 1.5984+/-0.2627 | 0.7953+/-0.0409 |
+| vehicle_50kmh_cfo_-500Hz | 15 | 0.2097+/-0.0172 | 0.067355+/-0.003805 | 0.048655+/-0.005484 | 1.7319+/-0.0812 | 0.8149+/-0.0380 |
+| walking_city | 15 | 0.1297+/-0.0449 | 0.022317+/-0.008971 | 0.018254+/-0.008642 | 2.1290+/-0.1004 | 0.8417+/-0.0187 |
+| walking_city_cfo_+1000Hz | 15 | 0.1454+/-0.0691 | 0.023216+/-0.011115 | 0.019113+/-0.009897 | 2.1147+/-0.1910 | 0.8341+/-0.0412 |
+| walking_city_cfo_+100Hz | 15 | 0.1454+/-0.0759 | 0.024078+/-0.013215 | 0.019890+/-0.012503 | 1.8904+/-0.1354 | 0.7659+/-0.1061 |
+| walking_city_cfo_+500Hz | 15 | 0.1054+/-0.0476 | 0.018138+/-0.009774 | 0.014498+/-0.007974 | 2.2499+/-0.4995 | 0.8667+/-0.0602 |
+| walking_city_cfo_-1000Hz | 15 | 0.1370+/-0.0328 | 0.025554+/-0.006332 | 0.021951+/-0.006302 | 2.1052+/-0.0823 | 0.8313+/-0.0426 |
+| walking_city_cfo_-100Hz | 15 | 0.1054+/-0.0063 | 0.020892+/-0.003056 | 0.017317+/-0.003240 | 2.1929+/-0.1584 | 0.8398+/-0.0325 |
+| walking_city_cfo_-500Hz | 15 | 0.1455+/-0.0738 | 0.021243+/-0.016671 | 0.017159+/-0.014608 | 2.0139+/-0.2859 | 0.8381+/-0.0425 |
 How to read each column: [Reading the test results](#reading-the-test-results).
 
 Graphs for this sweep:
 
-- [FER vs Es/N0](tests/itu_vhf_results/coded_3seed/fer_vs_snr.png)
-- [PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed/pesq_vs_snr.png)
-- [BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed/ber_after_ldpc_vs_snr.png)
-- [STOI vs Es/N0](tests/itu_vhf_results/coded_3seed/stoi_vs_snr.png)
-- [urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed/urban_stationary_cfo_fer_vs_snr.png)
+- [FER vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/fer_vs_snr.png)
+- [PESQ vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/pesq_vs_snr.png)
+- [BER after LDPC vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/ber_after_ldpc_vs_snr.png)
+- [STOI vs Es/N0](tests/itu_vhf_results/coded_3seed_7500/stoi_vs_snr.png)
+- [urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed_7500/urban_stationary_cfo_fer_vs_snr.png)
 
 ### Reading the test results
 
-This section describes the numbers printed by `tests/test_itu_vhf_channel.py` and stored in `tests/itu_vhf_results/coded_3seed/`. Definitions follow that script and the Python helpers it imports. The GNU Radio 4 C++ blocks assemble and parse the same 48-byte voice frames. The tables below were produced by the Python ITU path.
+This section describes the numbers printed by `tests/test_itu_vhf_channel.py` and stored in `tests/itu_vhf_results/coded_3seed_7500/`. Definitions follow that script and the Python helpers it imports. The GNU Radio 4 C++ blocks assemble and parse the same 48-byte voice frames. The tables below were produced by the Python ITU path.
 
-The default reference is `tests/itu_speech_ref.wav` (LJ Speech clip LJ001-0001, resampled to 48 kHz mono). The sweep uses 10 seconds, trimmed to whole 40 ms Opus frames (`tests/test_itu_vhf_channel.py:17-20`, `:811-817`, `:1192`). The run log reports 9.6 s at 48 kHz after that trim.
+The default reference is `tests/itu_speech_ref.wav` (LJ Speech clip LJ001-0001, resampled to 48 kHz mono). The sweep uses 10 seconds, trimmed to whole 40 ms Opus frames (`tests/test_itu_vhf_channel.py:17-20`, `:837-843`, `:1218`). The run log reports 9.6 s at 48 kHz after that trim.
 
 Each scenario / SNR / offset row is run with 3 seeds (`N_SEEDS = 3`). Reported means use the sample standard deviation across those seeds, plus min and max in `results_mean.csv`.
 
 #### SNR
 
-**Unit:** decibels (dB). **Sweep in this test:** -5 dB to +15 dB in 1 dB steps (`tests/test_itu_vhf_channel.py:17`, `:1189-1190`).
+**Unit:** decibels (dB). **Sweep in this test:** -5 dB to +15 dB in 1 dB steps (`tests/test_itu_vhf_channel.py:17`, `:1215-1216`, `:1243`).
 
-SNR here is the **requested Es/N0** applied to the QPSK symbol stream. Each complex sample in `apply_itu_symbol_channel` is one QPSK symbol (`tests/test_itu_vhf_channel.py:270-322`, `:600-603`). The channel sample rate passed in is `CHANNEL_SYMBOL_RATE_HZ = 48000` (`tests/test_itu_vhf_channel.py:101`, `:601`). That 48 kHz figure is the rate used for Doppler and frequency-offset time bases. Noise is added per symbol after the faded stream is scaled to unit mean power. The formula does not convert that figure into an NFM channel-bandwidth SNR.
+SNR here is the **requested Es/N0** applied to the QPSK symbol stream. Each complex sample in `apply_itu_symbol_channel` is one QPSK symbol (`tests/test_itu_vhf_channel.py:294-348`, `:627`). The channel sample rate passed in is `CHANNEL_SYMBOL_RATE_HZ = 7500` (`tests/test_itu_vhf_channel.py:108-114`, `:627`). That 7500 Hz figure is the rate used for Doppler and frequency-offset time bases. Doppler is computed from scenario speed at a 150 MHz carrier. Noise is added per symbol against the nominal unit transmit symbol energy. The script does not rescale each superframe back to unit power after fading, so deep fades are not hidden. The formula does not convert that figure into an NFM channel-bandwidth SNR.
 
-After fading, the script scales the faded symbols so their mean power is 1 (`tests/test_itu_vhf_channel.py:308-310`). It then adds complex Gaussian noise with total power `1 / 10^(snr_db/10)`, split equally between I and Q (`tests/test_itu_vhf_channel.py:316-320`). Because the symbols already have unit mean power, requested SNR is Es/N0 on that symbol stream. The helper argument is named `digital_ebno_db`, but the value passed from the sweep is the CLI `snr_db` with no extra 3 dB Eb-to-Es conversion for QPSK (`tests/test_itu_vhf_channel.py:601-602`).
+After fading and carrier offset, the script adds complex Gaussian noise with total power `1 / 10^(snr_db/10)`, split equally between I and Q (`tests/test_itu_vhf_channel.py:342-348`). Transmit symbols already have unit energy, so requested SNR is nominal Es/N0 on that symbol stream. Instantaneous fades change the received Es/N0. The sweep passes the CLI `snr_db` into `apply_itu_symbol_channel` as that requested Es/N0, with no extra 3 dB Eb-to-Es conversion for QPSK (`tests/test_itu_vhf_channel.py:32-33`, `:627-628`). Each QPSK symbol carries 2 coded bits, so coded-bit Eb/N0 is Es/N0 minus 10*log10(2).
 
 Higher requested SNR means less added noise and, in general, lower FER. A high requested SNR can still give a high FER when fading or a large frequency offset dominates.
 
 #### FER
 
-**Unit:** fraction, also readable as a percent. **Range:** 0 to 1. **Good:** below 0.05 (5 percent). **Bad:** 0.05 or higher. The summary table reports the lowest SNR at which **mean** FER is strictly less than 0.05 (`tests/test_itu_vhf_channel.py:1111-1114`).
+**Unit:** fraction, also readable as a percent. **Range:** 0 to 1. **Good:** below 0.05 (5 percent). **Bad:** 0.05 or higher. The summary table reports the lowest SNR at which **mean** FER is strictly less than 0.05 (`tests/test_itu_vhf_channel.py:1136-1140`).
 
-One **frame** in this measurement is one 48-byte slice of the recovered superframe. The ITU chain sets `sync_frame_interval=1`, so each superframe is a 48-byte sync frame plus 24 voice frames (`tests/test_itu_vhf_channel.py:97`, `:531`). For the current 9.6 s clip the parser counts 275 frames (11 superframes times 25).
+One **frame** in this measurement is one 48-byte slice of the recovered superframe. The ITU chain sets `sync_frame_interval=1`, so each superframe is a 48-byte sync frame plus 24 voice frames (`tests/test_itu_vhf_channel.py:96`, `:557`). For the current 9.6 s clip the parser counts 275 frames (11 superframes times 25).
 
 FER comes from the Python `SuperframeParser` after optional LDPC decode (`python/bifrost/superframe_parser.py:44-46`, `:90-108`):
 
@@ -581,7 +580,7 @@ The C++ `SuperframeParser` uses a related but different rule: it can accept a sy
 
 **BER before LDPC** is the hard-sliced QPSK bit error rate on the coded air bytes, before soft decode.
 
-**BER after LDPC** is the bit error rate on recovered 48-byte information frames after soft decode (`tests/test_itu_vhf_channel.py:610-629`).
+**BER after LDPC** is the bit error rate on recovered 48-byte information frames after soft decode (`tests/test_itu_vhf_channel.py:642-700`).
 
 When FER is 0, BER after LDPC is 0. BER before LDPC can still be slightly above 0 if the decoder corrected the channel bits.
 
@@ -589,7 +588,7 @@ When FER is 0, BER after LDPC is 0. BER before LDPC can still be slightly above 
 
 **Unit:** MOS-LQO score from ITU-T P.862. **Typical range:** about 1.0 to 4.5. Higher is better.
 
-The test uses **narrowband** PESQ. `compute_pesq` resamples both waveforms to 8000 Hz and calls `pesq(..., "nb")` (`tests/test_itu_vhf_channel.py:723-740`). Alignment of the decoded audio happens first, up to 480 samples at the working sample rate (`tests/test_itu_vhf_channel.py:708-720`).
+The test uses **narrowband** PESQ. `compute_pesq` resamples both waveforms to 8000 Hz and calls `pesq(..., "nb")` (`tests/test_itu_vhf_channel.py:749-766`). Alignment of the decoded audio happens first, up to 480 samples at the working sample rate (`tests/test_itu_vhf_channel.py:734-746`).
 
 PESQ compares decoded speech with the original WAV, so it includes Opus coding loss even when FER is 0. On the current speech clip, encode-then-decode with the same `LibOpus` settings as the test, with no channel, gives PESQ **3.5995**. That measured value is the ceiling for these tables: several 15 dB rows with FER 0.0000 also report PESQ 3.5995. Scores well below 3.6 usually mean frame loss, concealment, or leftover demodulation errors.
 
@@ -597,7 +596,7 @@ PESQ compares decoded speech with the original WAV, so it includes Opus coding l
 
 **Unit:** dimensionless. **Range:** 0 to 1. Higher means the decoded speech envelope is closer to the reference. STOI is an intelligibility proxy.
 
-`compute_stoi` runs `pystoi` with `extended=False` at the working sample rate (48 kHz after resampling) on the delay-aligned pair (`tests/test_itu_vhf_channel.py:743-755`). Codec-only STOI on the current clip is **0.9556**, which matches the FER 0 rows at 15 dB.
+`compute_stoi` runs `pystoi` with `extended=False` at the working sample rate (48 kHz after resampling) on the delay-aligned pair (`tests/test_itu_vhf_channel.py:769-781`). Codec-only STOI on the current clip is **0.9556**, which matches the FER 0 rows at 15 dB.
 
 #### audio_snr_vs_ref_db
 
@@ -611,25 +610,25 @@ After `align_decoded`, `compute_snr_actual` treats the reference WAV as the sign
 
 **Unit:** decibels (dB). `channel_es_n0_db` is the measured Es/N0 on the received QPSK symbols.
 
-The ITU channel returns both the noisy received symbols and the noiseless faded, power-normalised, CFO-rotated symbols. Es/N0 is `10 * log10(sum(|noiseless|^2) / sum(|noisy - noiseless|^2))` over the clip. Finite-sample noise makes this differ from the requested SNR.
+The ITU channel returns both the noisy received symbols and the noiseless faded, CFO-rotated symbols. Es/N0 is `10 * log10(sum(|noiseless|^2) / sum(|noisy - noiseless|^2))` over the clip. Finite-sample noise makes this differ from the requested SNR.
 
 #### Worked example (15 dB table)
 
-Read the `rural_open` row at 15 dB with 0 Hz offset as follows: at a requested QPSK Es/N0 of 15 dB on the rural Rician model, mean FER across 3 seeds is 0.0000, BER before LDPC and BER after LDPC are 0, narrowband PESQ is 3.5995 and STOI is 0.9556, both equal to codec-only scores on this clip.
+Read the `rural_open` row at 15 dB with 0 Hz offset as follows: at a requested QPSK Es/N0 of 15 dB on the rural Rician model, mean FER across 3 seeds is 0.0000, BER before LDPC is 0.000080, BER after LDPC is 0, narrowband PESQ is 3.5995 and STOI is 0.9556. PESQ and STOI equal the codec-only scores on this clip.
 
 #### Other terms used in this README
 
-**QPSK.** Quadrature phase-shift keying carries two bits per complex symbol. The ITU test maps assembled or LDPC-coded bytes with `bytes_to_qpsk`: even bits set I to +1 or -1, odd bits set Q, then the pair is scaled by `1/sqrt(2)` (`tests/test_itu_vhf_channel.py:343-349`). Recovery for BER before LDPC is a hard slice (`tests/test_itu_vhf_channel.py:352-357`). Soft decode uses `qpsk_symbols_to_llrs`. There is one symbol stream.
+**QPSK.** Quadrature phase-shift keying carries two bits per complex symbol. The ITU test maps assembled or LDPC-coded bytes with `bytes_to_qpsk`: even bits set I to +1 or -1, odd bits set Q, then the pair is scaled by `1/sqrt(2)` (`tests/test_itu_vhf_channel.py:369-375`). Recovery for BER before LDPC is a hard slice (`tests/test_itu_vhf_channel.py:378-383`). Soft decode uses `qpsk_symbols_to_llrs`. There is one symbol stream.
 
-**LDPC.** Voice frames use `ldpc_matrices/ldpc_voice_576_384.alist` (n=576, k=384, rate 2/3). Signed auth uses `ldpc_auth_1536_512.alist` (n=1536, k=512, rate 1/3). RX converts equalised QPSK symbols to LLRs and runs soft-decision sum-product with max 20 iterations. GR4 `BifrostTxHier` / `BifrostRxHier` encode and decode the same matrices (`include/gnuradio-4.0/bifrost/BifrostTxHier.hpp:32-35`, `:122-123`; `include/gnuradio-4.0/bifrost/BifrostRxHier.hpp:53`, `:130-138`). `--no-ldpc` skips encode and decode.
+**LDPC.** Voice frames use `ldpc_matrices/ldpc_voice_576_384.alist` (n=576, k=384, rate 2/3). Signed auth uses `ldpc_auth_1536_512.alist` (n=1536, k=512, rate 1/3). RX converts equalised QPSK symbols to LLRs and runs soft-decision sum-product with max 20 iterations. GR4 `BifrostTxHier` / `BifrostRxHier` encode and decode the same matrices (`include/gnuradio-4.0/bifrost/BifrostTxHier.hpp:33-35`, `:120-128`; `include/gnuradio-4.0/bifrost/BifrostRxHier.hpp:53`, `:130-138`). `--no-ldpc` skips encode and decode.
 
 **Rayleigh fading.** Each delayed tap is multiplied by a complex Jakes fade with no line-of-sight term. Scenarios `urban_stationary`, `walking_city`, `vehicle_50kmh`, and `vehicle_120kmh` use this model.
 
 **Rician fading.** A steady line-of-sight phasor is added to the Jakes scatter. `rural_open` uses K = 4 dB and `to_repeater` uses K = 6 dB.
 
-**Frequency offset.** A constant carrier error in hertz, applied after fading and before noise. Default offsets are 0, +/-100, +/-500, and +/-1000 Hz (`tests/test_itu_vhf_channel.py:98`). The receiver estimates offset from the known sync word over -1200 to +1200 Hz (`tests/test_itu_vhf_channel.py:388`).
+**Frequency offset.** A constant carrier error in hertz, applied after fading and before noise. Default offsets are 0, +/-100, +/-500, and +/-1000 Hz (`tests/test_itu_vhf_channel.py:117`). The receiver estimates offset from the known sync word over -1200 to +1200 Hz (`tests/test_itu_vhf_channel.py:414`).
 
-**Opus.** Both the ITU `LibOpus` wrapper and GR4 `OpusVoiceCodec.hpp` use 48 kHz mono, 40 ms frames (1920 samples), VOIP application, CBR, and 7800 bit/s (`tests/test_itu_vhf_channel.py:116`; `include/gnuradio-4.0/bifrost/detail/OpusVoiceCodec.hpp:23-28`). Each 40-byte packet is stored as 39 bytes in the voice frame.
+**Opus.** Both the ITU `LibOpus` wrapper and GR4 `OpusVoiceCodec.hpp` use 48 kHz mono, 40 ms frames (1920 samples), VOIP application, CBR, and 7800 bit/s (`tests/test_itu_vhf_channel.py:134`; `include/gnuradio-4.0/bifrost/detail/OpusVoiceCodec.hpp:23-28`). Each 40-byte packet is stored as 39 bytes in the voice frame.
 
 **PLC.** Packet-loss concealment. If a voice slot is lost, the ITU decoder calls libopus with a null packet. GR4 `OpusVoiceDecoder::conceal` does the same (`include/gnuradio-4.0/bifrost/detail/OpusVoiceCodec.hpp:185-197`).
 
@@ -637,7 +636,7 @@ Read the `rural_open` row at 15 dB with 0 Hz offset as follows: at a requested Q
 
 **Sync frame.** A 48-byte marker whose first eight bytes are `0xDEADBEEFCAFEBABE`, with format version 2 and CRC-16 (`include/gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp:17-39`). GR4 `SuperframeAssembler` inserts it on `sync_frame_interval` boundaries when signing is off (default interval 5). `BifrostTxHier` prepends a sync frame on every superframe when signing is off.
 
-**Auth frame and signing.** With `enable_signing=true`, `SuperframeAssembler` and `BifrostTxHier` prepend a 64-byte ECDSA frame (`r||s`) over the assembled 24 voice frames and omit the sync frame (`include/gnuradio-4.0/bifrost/SuperframeAssembler.hpp:40-42`, `:112-117`; `include/gnuradio-4.0/bifrost/BifrostTxHier.hpp:115-119`). A signed superframe is 64 + 24*48 = 1216 bytes (`include/gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp:20`, `:30`). With `require_signatures=true`, `SuperframeParser` verifies that frame against `{callsign}.pem` under `public_key_store_path` and rejects a missing or invalid signature. The Python assembler and parser used by the ITU test raise if signing or signature checks are requested (`python/bifrost/superframe_assembler.py:42-45`; `python/bifrost/superframe_parser.py:48-50`). ITU FER therefore does not include signature failures.
+**Auth frame and signing.** With `enable_signing=true`, `SuperframeAssembler` and `BifrostTxHier` prepend a 64-byte ECDSA frame (`r||s`) over the assembled 24 voice frames and omit the sync frame (`include/gnuradio-4.0/bifrost/SuperframeAssembler.hpp:40-42`, `:112-117`; `include/gnuradio-4.0/bifrost/BifrostTxHier.hpp:253-267`). A signed superframe is 64 + 24*48 = 1216 bytes (`include/gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp:20`, `:30`). With `require_signatures=true`, `SuperframeParser` verifies that frame against `{callsign}.pem` under `public_key_store_path` and rejects a missing or invalid signature. The Python assembler and parser used by the ITU test raise if signing or signature checks are requested (`python/bifrost/superframe_assembler.py:42-45`; `python/bifrost/superframe_parser.py:48-50`). ITU FER therefore does not include signature failures.
 
 ### WarpQ tables (historical context)
 
@@ -652,11 +651,11 @@ This is an experimental project. The GR4 path encodes and decodes 48 kHz Opus, u
 
 ### High-SNR Audio Quality
 
-On rural and to-repeater 15 dB rows with mean FER 0, decoded audio matches codec-only PESQ 3.5995 and STOI 0.9556. Urban, walking, and especially vehicle channels still lose frames at 15 dB, which lowers PESQ through Opus PLC.
+On the rural_open 15 dB row with mean FER 0, decoded audio matches codec-only PESQ 3.5995 and STOI 0.9556. To-repeater, urban, walking, and especially vehicle channels still lose frames at 15 dB, which lowers PESQ through Opus PLC.
 
 ### Frequency Offset Tolerance
 
-The ITU path estimates carrier offset from the known sync word. Across the 3-seed coded sweep, a consistent urban_stationary advantage of negative CFO over positive CFO does not hold: seed-level FER and PESQ gaps change sign. See `tests/itu_vhf_results/coded_3seed/SUMMARY.md`.
+The ITU path estimates carrier offset from the known sync word. Across the 3-seed coded sweep, a consistent urban_stationary advantage of negative CFO over positive CFO does not hold: seed-level FER and PESQ gaps change sign. See `tests/itu_vhf_results/coded_3seed_7500/SUMMARY.md`.
 
 ### Frequency Stability Requirements
 
@@ -708,7 +707,7 @@ Automatic Frequency Control (AFC) implementation for residual offset after the c
 
 ### High-SNR FER
 
-The current path uses soft-decision LDPC and CRC-16. On the 3-seed coded sweep, rural and to-repeater 15 dB rows often have mean FER 0. Urban and walking rows can still have a small residual mean FER at 15 dB. Vehicle rows remain above 0.05 mean FER at 15 dB. There is no universal 4-5 percent FER floor on this chain.
+The current path uses soft-decision LDPC and CRC-16. On the 3-seed 7500 symbol/s coded sweep, the rural_open 15 dB row has mean FER 0. To-repeater still has a small residual mean FER at 15 dB. Urban, walking, and vehicle rows remain above 0.05 mean FER at 15 dB. There is no universal 4-5 percent FER floor on this chain.
 
 ## Future Work
 
