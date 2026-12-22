@@ -24,6 +24,7 @@ gr_bifrost4_add_ut(qa_AudioIo)
 gr_bifrost4_add_ut(qa_LdpcCrc)
 gr_bifrost4_add_ut(qa_SignedNewFormat)
 gr_bifrost4_add_ut(qa_QpskMap)
+gr_bifrost4_add_ut(qa_Ptt)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
