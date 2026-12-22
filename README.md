@@ -130,7 +130,7 @@ gr-bifrost is an experimental digital voice communication system for ham radio. 
 - **NFM Channel Spacing**: Designed to operate within standard narrowband FM channel allocations
 - **Voice Communication**: Primary digital voice mode; **UTF-8 text messaging** via 64-byte TEXT frames (M17-style callsigns, fragmentation, optional gr-linux-crypto when built with `HAVE_GR_LINUX_CRYPTO`)
 - **Audio I/O**: WAV file source/sink, plus ALSA soundcard source/sink when ALSA is available
-- **PTT Control**: GNU Radio 3 era notes only. The GR4 headers do not include a PTT block
+- **PTT Control**: GR4 `BifrostTxHier` has `ptt_in` and `ptt_enable`. `ptt_enable` defaults false. When enabled, key-down sends a sync frame and the first voice frame; key-up finishes the current superframe, then sends an auth frame if signing is on, otherwise a sync frame as the end marker
 - **GNU Radio Integration**: Built on GNU Radio 4, with GR3-era files still in the tree
 
 
@@ -195,8 +195,8 @@ The gr-opus module is a separate GNU Radio Out-of-Tree (OOT) module available at
 
 ### QPSK and framing
 
-- **Modulation**: One QPSK symbol stream, 2 bits per symbol
-- **ITU channel clock**: 48000 symbols per second (`CHANNEL_SYMBOL_RATE_HZ`)
+- **Modulation**: One coherent Gray QPSK symbol stream, 2 bits per symbol, 7500 symbols per second
+- **ITU channel clock**: 7500 symbols per second (`CHANNEL_SYMBOL_RATE_HZ`)
 - **Audio**: Opus 48 kHz mono, 40 ms frames, 7800 bit/s CBR
 - **Voice/sync frame**: 48 bytes, format version 2, CRC-16/CCITT-FALSE
 - **Superframe**: 24 voice frames; unsigned with sync is 25 x 48 = 1200 bytes
@@ -210,7 +210,7 @@ The gr-opus module is a separate GNU Radio Out-of-Tree (OOT) module available at
 
 - **Codec**: Opus (libopus in the ITU harness; GR4 `OpusVoiceCodec.hpp` uses the same 48 kHz / 7800 bit/s settings)
 - **Channel Spacing**: Compatible with standard NFM spacing (typically 12.5 kHz or 25 kHz)
-- **PTT Control**: Described in the GNU Radio 3 era notes. The GR4 module has no PTT block.
+- **PTT Control**: GR4 `BifrostTxHier` message port `ptt_in`. Parameter `ptt_enable` defaults false. Key-down sends sync and the first frame. Key-up finishes the current superframe, sends auth if signing is on, otherwise a sync end marker, then stops. There is no separate EOT frame.
 - **Audio devices**: WAV files always. ALSA `default` or `hw:X,Y` when CMake finds ALSA.
 
 ## Performance
@@ -473,7 +473,11 @@ gr-bifrost/
 │   ├── qa_SuperframeSigning.cpp
 │   ├── qa_AudioIo.cpp
 │   ├── qa_LdpcCrc.cpp
-│   └── qa_SignedNewFormat.cpp
+│   ├── qa_SignedNewFormat.cpp
+│   ├── qa_QpskMap.cpp
+│   ├── qa_Ptt.cpp
+│   ├── qa_QpskHier.py
+│   └── qa_KissBridge.py
 ├── README.md
 ├── docs/                          # Supplementary Markdown (historical / analysis)
 ├── examples/                      # GR3-era .grc material (legacy)
@@ -515,7 +519,7 @@ After a successful configure/build:
 ctest --test-dir build --output-on-failure
 ```
 
-This executes **`qa_SuperframeAssembler`**, **`qa_SuperframeParser`**, **`qa_SuperframeSigning`**, **`qa_TextMessageAssembler`**, **`qa_TextMessageParser`**, **`qa_KissBridge`** (pytest), **`qa_BifrostTxHier`**, **`qa_BifrostRxHier`**, **`qa_AudioIo`**, **`qa_LdpcCrc`**, and **`qa_SignedNewFormat`**. Disable them with **`cmake -D GR_BIFROST4_BUILD_TESTS=OFF`** if you intentionally skip Boost.UT (**FetchContent**).
+This executes **`qa_SuperframeAssembler`**, **`qa_SuperframeParser`**, **`qa_SuperframeSigning`**, **`qa_TextMessageAssembler`**, **`qa_TextMessageParser`**, **`qa_KissBridge`** (pytest), **`qa_QpskHier`**, **`qa_BifrostTxHier`**, **`qa_BifrostRxHier`**, **`qa_AudioIo`**, **`qa_LdpcCrc`**, **`qa_SignedNewFormat`**, **`qa_QpskMap`**, and **`qa_Ptt`**. Disable them with **`cmake -D GR_BIFROST4_BUILD_TESTS=OFF`** if you intentionally skip Boost.UT (**FetchContent**).
 
 ### Legacy Python suites
 
@@ -686,7 +690,7 @@ Older automation reported **WarpQ** scores (**0 lowest** … **5 reference-like*
 
 ## Status
 
-This is an experimental project. The GR4 path encodes and decodes 48 kHz Opus, uses 48-byte CRC-16 version 2 frames, soft-decision LDPC, and WAV or ALSA audio I/O. The published channel figures are the coded 3-seed ITU symbol-channel sweep. On-air radio tests are not part of that sweep.
+This is an experimental project. The live path is coherent Gray QPSK at 7500 symbols per second. The GR4 path encodes and decodes 48 kHz Opus, uses 48-byte CRC-16 version 2 frames, soft-decision LDPC, WAV or ALSA audio I/O, and optional PTT on `BifrostTxHier`. The published channel figures are the coded 3-seed ITU symbol-channel sweep at 7500 symbols per second. On-air radio tests are not part of that sweep.
 
 ## Known Limitations
 
@@ -752,10 +756,9 @@ The current path uses soft-decision LDPC and CRC-16. On the 3-seed 7500 symbol/s
 
 ## Future Work
 
-WAV file I/O, ALSA soundcard I/O, CRC-16 frame checks, sync-word realignment, Opus PLC, and the 3-seed ITU sweep are already in the tree. Remaining work:
+WAV file I/O, ALSA soundcard I/O, CRC-16 frame checks, sync-word realignment, Opus PLC, GR4 PTT, and the 3-seed ITU sweep are already in the tree. Remaining work:
 
 - On-air measurement with a transceiver. The published figures are the ITU symbol-channel sweep.
-- Radio control on the GR4 path, including PTT. Current GR4 audio I/O is a WAV file or an ALSA device.
 - Residual carrier tracking after the sync-word offset estimate.
 
 ## License
