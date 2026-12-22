@@ -6,7 +6,7 @@ Complete TX chain combining:
 - Opus encoder input
 - Superframe assembly
 - LDPC encoding
-- 4FSK/8FSK modulation
+- coherent Gray QPSK modulation
 - RF output
 
 This can be used as a hierarchical block in GRC.
@@ -64,10 +64,10 @@ class bifrost_tx_hier(gr.hier_block2):
         self,
         callsign: str = "N0CALL",
         audio_samp_rate: float = 8000.0,
-        rf_samp_rate: float = 48000.0,
-        symbol_rate: float = 4800.0,
+        rf_samp_rate: float = 75000.0,
+        symbol_rate: float = 7500.0,
         fsk_deviation: float = 2400.0,
-        fsk_levels: int = 4,  # 4 for 4FSK, 8 for 8FSK
+        fsk_levels: int = 4,
         auth_matrix_file: str = "../ldpc_matrices/ldpc_auth_1536_512.alist",
         voice_matrix_file: str = "../ldpc_matrices/ldpc_voice_576_384.alist",
         enable_signing: bool = False,
@@ -83,8 +83,8 @@ class bifrost_tx_hier(gr.hier_block2):
             audio_samp_rate: Audio sample rate (Hz)
             rf_samp_rate: RF sample rate (Hz)
             symbol_rate: Symbol rate (symbols/sec)
-            fsk_deviation: FSK deviation (Hz)
-            fsk_levels: Number of FSK levels (4 or 8)
+            fsk_deviation: Ignored. Kept so older callers still construct the block.
+            fsk_levels: Ignored. The live modulator is coherent Gray QPSK.
             auth_matrix_file: Path to auth LDPC matrix
             voice_matrix_file: Path to voice LDPC matrix
             enable_signing: Enable ECDSA signing
@@ -109,8 +109,13 @@ class bifrost_tx_hier(gr.hier_block2):
         self.enable_signing = enable_signing
         self.enable_encryption = enable_encryption
 
-        # Calculate samples per symbol
-        self.sps = int(rf_samp_rate / symbol_rate)
+        # Samples per symbol must be an integer of at least 2 for RRC shaping.
+        sps = rf_samp_rate / symbol_rate
+        if symbol_rate <= 0.0 or abs(sps - round(sps)) > 1e-6 or round(sps) < 2:
+            raise ValueError(
+                f"rf_samp_rate/symbol_rate must be an integer >= 2, got {rf_samp_rate}/{symbol_rate}"
+            )
+        self.sps = int(round(sps))
 
         # Resolve matrix file paths
         project_root = Path(__file__).parent.parent.resolve()
@@ -258,21 +263,24 @@ class bifrost_tx_hier(gr.hier_block2):
         short_to_float = blocks.short_to_float(1, 1.0)  # Convert int16 to float
         float_to_int = blocks.float_to_int(1, 1.0)  # Convert float to int (for chunks_to_symbols_if)
 
-        # 9. Symbol mapping (4FSK or 8FSK)
-        if fsk_levels == 4:
-            symbol_table = [-3, -1, 1, 3]
-            bits_per_symbol = 2
-        elif fsk_levels == 8:
-            symbol_table = [-7, -5, -3, -1, 1, 3, 5, 7]
-            bits_per_symbol = 3
-        else:
-            raise ValueError(f"Invalid FSK levels: {fsk_levels}")
+        # 9. Coherent Gray QPSK, same map as tests/test_itu_vhf_channel.py bytes_to_qpsk.
+        # Bits are unpacked MSB first. pack_k_bits puts the first bit in the MSB,
+        # so index = 2*b0 + b1:
+        #   00 -> (+1+1j)/sqrt(2), 01 -> (+1-1j)/sqrt(2),
+        #   10 -> (-1+1j)/sqrt(2), 11 -> (-1-1j)/sqrt(2).
+        scale = 1.0 / math.sqrt(2.0)
+        qpsk_constellation = [
+            complex(scale, scale),
+            complex(scale, -scale),
+            complex(-scale, scale),
+            complex(-scale, -scale),
+        ]
+        pack_symbols = blocks.pack_k_bits_bb(2)
+        symbol_mapper = digital.chunks_to_symbols_bc(qpsk_constellation, 1)
 
-        symbol_mapper = digital.chunks_to_symbols_if(symbol_table, 1)
-
-        # 10. Root raised cosine filter (pulse shaping)
+        # 10. Root raised cosine pulse shaping on the complex symbols.
         rrc_alpha = 0.35
-        rrc_ntaps = 11 * self.sps  # Typical: 11 taps per symbol
+        rrc_ntaps = 11 * self.sps
         rrc_taps = filter.firdes.root_raised_cosine(
             gain=1.0,
             sampling_freq=rf_samp_rate,
@@ -280,11 +288,7 @@ class bifrost_tx_hier(gr.hier_block2):
             alpha=rrc_alpha,
             ntaps=rrc_ntaps
         )
-        rrc_filter = filter.interp_fir_filter_fff(self.sps, rrc_taps)
-
-        # 11. Frequency modulator (takes float input, outputs complex)
-        sensitivity = (2.0 * math.pi * fsk_deviation) / rf_samp_rate
-        freq_modulator = analog.frequency_modulator_fc(sensitivity)
+        rrc_filter = filter.interp_fir_filter_ccf(self.sps, rrc_taps)
 
         # Store references to Python blocks to prevent garbage collection
         self._superframe_assembler = superframe_assembler
@@ -310,16 +314,11 @@ class bifrost_tx_hier(gr.hier_block2):
             self.connect(frame_splitter, ldpc_encoder)
             # LDPC encoder outputs bytes (uint8), unpack to bits, convert to ints
             # Follow GRC example: packed_to_unpacked -> char_to_short -> float_to_int -> chunks_to_symbols
-            self.connect(ldpc_encoder, packed_to_unpacked, bits_to_short, short_to_float, float_to_int)
+            self.connect(ldpc_encoder, packed_to_unpacked)
         else:
             # No FEC, pass through directly (no frame splitting needed)
-            # Convert bytes to bits, then to ints (following GRC example)
-            self.connect(superframe_pdu_to_stream, short_to_char, packed_to_unpacked, bits_to_short, short_to_float, float_to_int)
-        # chunks_to_symbols_if takes int input (bit patterns), outputs float (symbol values)
-        self.connect(float_to_int, symbol_mapper)
-        self.connect(symbol_mapper, rrc_filter)
-        # frequency_modulator_fc takes float input (itemsize 4), outputs complex (itemsize 8)
-        self.connect(rrc_filter, freq_modulator, self)
+            self.connect(superframe_pdu_to_stream, short_to_char, packed_to_unpacked)
+        self.connect(packed_to_unpacked, pack_symbols, symbol_mapper, rrc_filter, self)
 
         # Message ports
         self.message_port_register_hier_in("ctrl")
@@ -447,8 +446,8 @@ class bifrost_tx_hier(gr.hier_block2):
 def make_bifrost_tx_hier(
     callsign: str = "N0CALL",
     audio_samp_rate: float = 8000.0,
-    rf_samp_rate: float = 48000.0,
-    symbol_rate: float = 4800.0,
+    rf_samp_rate: float = 75000.0,
+    symbol_rate: float = 7500.0,
     fsk_deviation: float = 2400.0,
     fsk_levels: int = 4,
     auth_matrix_file: str = "../ldpc_matrices/ldpc_auth_768_256.alist",

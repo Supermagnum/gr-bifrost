@@ -12,7 +12,7 @@ project(
   gr-bifrost4
   VERSION 1.0.0
   LANGUAGES CXX
-  DESCRIPTION "GNU Radio 4.0 port of gr-bifrost — 8-carrier QPSK digital voice superframe blocks")
+  DESCRIPTION "GNU Radio 4.0 port of gr-bifrost — coherent Gray QPSK digital voice superframe blocks")
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

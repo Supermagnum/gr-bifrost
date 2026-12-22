@@ -122,7 +122,7 @@ gr-bifrost is an experimental digital voice communication system for ham radio. 
 
 ## Key Features
 
-- **One QPSK stream**: Single-carrier QPSK on the current TX/RX and ITU paths
+- **One QPSK stream**: Coherent Gray QPSK on the live GNU Radio 3, GNU Radio 4 and ITU paths. Retired 4FSK and 8FSK files are in `legacy/`.
 - **Modern Audio Codec**: Opus at 48 kHz, 40 ms, 7800 bit/s CBR
 - **Forward Error Correction**: Soft-decision LDPC. Voice matrix n=576, k=384 (rate 2/3). Auth64 matrix n=1536, k=512 (rate 1/3)
 - **Frame format**: 48-byte voice/sync frames with CRC-16/CCITT-FALSE and format version 2

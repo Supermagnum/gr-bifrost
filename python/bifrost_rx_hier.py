@@ -34,7 +34,7 @@ except ImportError:
 
 # Import bifrost blocks
 from python.bifrost_superframe_parser import make_bifrost_superframe_parser
-from python.fsk_symbol_to_llr import make_fsk_symbol_to_llr
+from python.bifrost.qpsk_symbol_to_llr import make_qpsk_symbol_to_llr
 from python.message_forwarder import make_message_forwarder
 
 # Check FEC availability
@@ -68,10 +68,10 @@ class bifrost_rx_hier(gr.hier_block2):
         self,
         local_callsign: str = "N0CALL",
         audio_samp_rate: float = 8000.0,
-        rf_samp_rate: float = 48000.0,
-        symbol_rate: float = 4800.0,
+        rf_samp_rate: float = 75000.0,
+        symbol_rate: float = 7500.0,
         fsk_deviation: float = 2400.0,
-        fsk_levels: int = 4,  # 4 for 4FSK, 8 for 8FSK
+        fsk_levels: int = 4,
         auth_matrix_file: str = "../ldpc_matrices/ldpc_auth_1536_512.alist",
         voice_matrix_file: str = "../ldpc_matrices/ldpc_voice_576_384.alist",
         private_key_path: str = None,
@@ -111,8 +111,12 @@ class bifrost_rx_hier(gr.hier_block2):
         self.fsk_levels = fsk_levels
         self.require_signatures = require_signatures
 
-        # Calculate samples per symbol
-        self.sps = int(rf_samp_rate / symbol_rate)
+        sps = rf_samp_rate / symbol_rate
+        if symbol_rate <= 0.0 or abs(sps - round(sps)) > 1e-6 or round(sps) < 2:
+            raise ValueError(
+                f"rf_samp_rate/symbol_rate must be an integer >= 2, got {rf_samp_rate}/{symbol_rate}"
+            )
+        self.sps = int(round(sps))
 
         # Resolve matrix file paths
         project_root = Path(__file__).parent.parent.resolve()
@@ -145,11 +149,10 @@ class bifrost_rx_hier(gr.hier_block2):
         agc = analog.agc2_cc(1e-2, 1e-2, 1.0, 1.0)
         agc.set_max_gain(65536)
 
-        # 2. Quadrature demodulator (FSK demodulation)
-        sensitivity = rf_samp_rate / (2.0 * math.pi * fsk_deviation)
-        quadrature_demod = analog.quadrature_demod_cf(sensitivity)
+        # 2. Carrier recovery for coherent QPSK.
+        costas = digital.costas_loop_cc(0.05, 4, False)
 
-        # 3. Root raised cosine filter (matched filter)
+        # 3. Root raised cosine matched filter on the complex baseband.
         rrc_alpha = 0.35
         rrc_ntaps = 11 * self.sps
         rrc_taps = filter.firdes.root_raised_cosine(
@@ -159,38 +162,38 @@ class bifrost_rx_hier(gr.hier_block2):
             alpha=rrc_alpha,
             ntaps=rrc_ntaps
         )
-        rrc_filter = filter.fir_filter_fff(1, rrc_taps)
+        rrc_filter = filter.fir_filter_ccf(1, rrc_taps)
 
-        # 4. Symbol sync (timing recovery)
-        # For FSK, we use a simple approach: just use the symbol sync with basic parameters
-        # Note: symbol_sync_ff may not be ideal for FSK, but we'll use it for now
-        # Alternative: use a simple decimating FIR filter or polyphase clock sync
-        # For 8FSK, use simpler decimation to avoid memory allocation issues with constellation
-        if fsk_levels == 8:
-            # For 8FSK, use simple decimation to avoid std::bad_alloc with symbol_sync
-            # logger.info("Using simple decimation for 8FSK symbol timing")  # Commented out - logger not available in __init__
-            symbol_sync = filter.rational_resampler_fff(1, self.sps)
-        else:
-            # For 4FSK, try symbol sync with BPSK constellation
-            try:
-                constellation = digital.constellation_bpsk()
-                symbol_sync = digital.symbol_sync_ff(
-                    digital.TED_MUELLER_AND_MULLER,
-                    self.sps,
-                    0.045,  # loop bandwidth
-                    1.0,  # damping factor
-                    1.0,  # TED gain
-                    1.5,  # max deviation
-                    1,  # osps
-                    constellation.base(),  # slicer
-                    digital.IR_MMSE_8TAP,  # interp_type
-                    128,  # n_filters
-                    []  # taps
-                )
-            except Exception as e:
-                # Fallback: use simple decimation for symbol timing
-                logger.warning(f"Could not create symbol_sync, using simple decimation: {e}")
-                symbol_sync = filter.rational_resampler_fff(1, self.sps)
+        # 4. Symbol timing recovery.
+        scale = 1.0 / math.sqrt(2.0)
+        constellation = digital.constellation_calcdist(
+            [
+                complex(scale, scale),
+                complex(scale, -scale),
+                complex(-scale, scale),
+                complex(-scale, -scale),
+            ],
+            [0, 1, 2, 3],
+            4,
+            1,
+        ).base()
+        try:
+            symbol_sync = digital.symbol_sync_cc(
+                digital.TED_MUELLER_AND_MULLER,
+                self.sps,
+                0.045,
+                1.0,
+                1.0,
+                1.5,
+                1,
+                constellation,
+                digital.IR_MMSE_8TAP,
+                128,
+                []
+            )
+        except Exception as e:
+            print(f"RX: symbol_sync_cc unavailable, using decimation: {e}")
+            symbol_sync = filter.rational_resampler_ccf(1, self.sps)
 
         # 5. Symbol to LLR conversion for soft-decision decoding
         # When FEC is enabled: convert symbols directly to LLRs (bypass float_to_uchar/uchar_to_float)
@@ -206,9 +209,8 @@ class bifrost_rx_hier(gr.hier_block2):
         
         if USE_FEC and FEC_AVAILABLE and os.path.exists(voice_matrix_file) and os.path.exists(auth_matrix_file):
             print(f"RX: FEC enabled, creating LLR converter and decoder router")
-            # Convert FSK symbols to bit-level LLRs for soft-decision decoding
-            # This replaces the incorrect float_to_uchar -> uchar_to_float conversion
-            symbol_to_llr = make_fsk_symbol_to_llr(fsk_levels=fsk_levels, scale_factor=2.0)
+            # Convert coherent QPSK symbols to bit-level LLRs for soft-decision decoding.
+            symbol_to_llr = make_qpsk_symbol_to_llr(scale_factor=2.0)
             print(f"RX: LLR converter created")
             
             # Use frame-aware decoder router that handles both auth and voice frames
@@ -322,9 +324,7 @@ class bifrost_rx_hier(gr.hier_block2):
         )
 
         # Connect the chain
-        self.connect(self, agc, quadrature_demod)
-        self.connect(quadrature_demod, rrc_filter)
-        self.connect(rrc_filter, symbol_sync)
+        self.connect(self, agc, costas, rrc_filter, symbol_sync)
         
         # Frame-aware LDPC decoder router: routes soft decisions to appropriate decoder
         # Frame 0: 1536 soft bits -> auth decoder -> 64 bytes
@@ -559,8 +559,8 @@ class bifrost_rx_hier(gr.hier_block2):
 def make_bifrost_rx_hier(
     local_callsign: str = "N0CALL",
     audio_samp_rate: float = 8000.0,
-    rf_samp_rate: float = 48000.0,
-    symbol_rate: float = 4800.0,
+    rf_samp_rate: float = 75000.0,
+    symbol_rate: float = 7500.0,
     fsk_deviation: float = 2400.0,
     fsk_levels: int = 4,
     auth_matrix_file: str = "../ldpc_matrices/ldpc_auth_768_256.alist",

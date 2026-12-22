@@ -72,6 +72,36 @@ inline std::vector<std::uint8_t> ldpcEncodeSuperframe(std::span<const std::uint8
     return out;
 }
 
+inline std::vector<std::complex<float>> bytesToQpsk(std::span<const std::uint8_t> data)
+{
+    // Coherent Gray QPSK. Bits are taken MSB first.
+    // even bit -> I, odd bit -> Q, bit 0 maps to +1/sqrt(2).
+    // 00 -> (+1+j)/sqrt(2), 01 -> (+1-j)/sqrt(2),
+    // 10 -> (-1+j)/sqrt(2), 11 -> (-1-j)/sqrt(2).
+    const float scale = 1.0F / std::sqrt(2.0F);
+    std::vector<std::complex<float>> symbols;
+    symbols.reserve((data.size() * 8UZ + 1UZ) / 2UZ);
+    int pending = -1;
+    for (const std::uint8_t byte : data) {
+        for (int bit = 7; bit >= 0; --bit) {
+            const int value = (byte >> bit) & 1;
+            if (pending < 0) {
+                pending = value;
+                continue;
+            }
+            const float i = pending == 0 ? scale : -scale;
+            const float q = value == 0 ? scale : -scale;
+            symbols.emplace_back(i, q);
+            pending = -1;
+        }
+    }
+    if (pending >= 0) {
+        const float i = pending == 0 ? scale : -scale;
+        symbols.emplace_back(i, scale);
+    }
+    return symbols;
+}
+
 inline std::vector<float> qpskSymbolsToLlrs(std::span<const std::complex<float>> symbols, float noise_var = 0.1F)
 {
     // Bit mapping matches tests/test_itu_vhf_channel.py bytes_to_qpsk:

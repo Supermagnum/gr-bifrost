@@ -23,6 +23,7 @@ gr_bifrost4_add_ut(qa_BifrostRxHier)
 gr_bifrost4_add_ut(qa_AudioIo)
 gr_bifrost4_add_ut(qa_LdpcCrc)
 gr_bifrost4_add_ut(qa_SignedNewFormat)
+gr_bifrost4_add_ut(qa_QpskMap)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
@@ -32,4 +33,8 @@ if(Python3_Interpreter_FOUND)
     COMMAND "${Python3_EXECUTABLE}" -m pytest "${CMAKE_CURRENT_SOURCE_DIR}/qa_KissBridge.py"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
   set_tests_properties(qa_KissBridge PROPERTIES ENVIRONMENT "PYTHONPATH=${_gr_bifrost4_py_path}")
+  add_test(
+    NAME qa_QpskHier
+    COMMAND "/usr/bin/python3" "${CMAKE_CURRENT_SOURCE_DIR}/qa_QpskHier.py"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/..")
 endif()
