@@ -1,6 +1,6 @@
 # gr-bifrost
 
-formerly gr-sleipnir; renamed because the mode uses coherent QPSK, not 8 states.
+"formerly gr-sleipnir; renamed because the mode uses coherent QPSK, not 8 states."
 
 ## Table of Contents
 
@@ -111,7 +111,7 @@ By using this software, you acknowledge that you have read, understood, and agre
 
 ## About the Name
 
-Bifröst is the rainbow bridge in Norse mythology that connects the worlds. The ASCII name used in code, paths and block identifiers is `bifrost`. formerly gr-sleipnir; renamed because the mode uses coherent QPSK, not 8 states.
+Bifrost is the rainbow bridge in Norse mythology that connects the worlds. It is not Odin's eight-legged horse Sleipnir. The ASCII name used in code, paths and block identifiers is `bifrost`. "formerly gr-sleipnir; renamed because the mode uses coherent QPSK, not 8 states."
 
 - **One coherent QPSK stream**: The live mode carries two bits on each Gray-coded QPSK symbol. See [Historical modulation notes](#historical-modulation-notes).
 - **Connection between worlds**: The bridge image matches a radio mode that carries speech across the air interface.
@@ -255,7 +255,7 @@ The following material is historical. It is not the current TX/RX or ITU path.
 
 **4FSK and 8FSK.** An earlier GNU Radio 3 campaign tested 4FSK and 8FSK with WarpQ scoring. Reported Phase 3 figures included 4FSK waterfall SNR -1 dB, 8FSK waterfall SNR 0 to +1 dB, 4FSK FER floor 6.45 percent, 8FSK FER floor 6.92 percent, and a recommendation to use 8FSK as the primary mode with 4FSK as a weak-signal fallback. Those files lived under `test-results-files/`, which is not in this repository layout. Treat those numbers as context only.
 
-**Eight-carrier QPSK.** The project name refers to eight legs. An earlier design described 8 parallel QPSK carriers at 900 baud per carrier, 1300 Hz spacing, RRC pulse shaping, and diversity combining. The GNU Radio 4 headers in this tree contain no 8-carrier modulator. `python/bifrost/qpsk_8carrier_tx.py` still documents 8 carriers, and its `work` method sends every symbol through a single QPSK chain. Current results use one QPSK stream.
+**Eight-carrier QPSK.** The former name Sleipnir referred to Odin's eight-legged horse. An earlier design described 8 parallel QPSK carriers at 900 baud per carrier, 1300 Hz spacing, RRC pulse shaping, and diversity combining. The GNU Radio 4 headers in this tree contain no 8-carrier modulator. `python/bifrost/qpsk_8carrier_tx.py` still documents 8 carriers, and its `work` method sends every symbol through a single QPSK chain. Current results use one QPSK stream.
 
 ## Requirements
 
