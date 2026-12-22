@@ -1,6 +1,5 @@
 # gr-bifrost
 
-"formerly gr-sleipnir; renamed because the mode uses coherent QPSK, not 8 states."
 
 ## Table of Contents
 
