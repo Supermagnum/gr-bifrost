@@ -112,7 +112,7 @@ By using this software, you acknowledge that you have read, understood, and agre
 
 ## About the Name
 
-Bifrost is the rainbow bridge in Norse mythology that connects the worlds. It is not Odin's eight-legged horse Sleipnir. The ASCII name used in code, paths and block identifiers is `bifrost`. "formerly gr-sleipnir; renamed because the mode uses coherent QPSK, not 8 states."
+Bifrost is the rainbow bridge in Norse mythology that connects the worlds.
 
 - **One coherent QPSK stream**: The live mode carries two bits on each Gray-coded QPSK symbol. See [Historical modulation notes](#historical-modulation-notes).
 - **Connection between worlds**: The bridge image matches a radio mode that carries speech across the air interface.
