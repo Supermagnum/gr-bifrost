@@ -12,6 +12,7 @@
 - [System Architecture](#system-architecture)
 - [Technical Specifications](#technical-specifications)
 - [Performance](#performance)
+- [P25 Phase 1 and DMR comparison](#p25-phase-1-and-dmr-comparison)
 - [Historical modulation notes](#historical-modulation-notes)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -248,6 +249,46 @@ Graphs from the same mean table:
 ![urban_stationary CFO FER](tests/itu_vhf_results/coded_3seed_7500/urban_stationary_cfo_fer_vs_snr.png)
 
 The full 15 dB mean+/-std table is in [ITU VHF results](#itu-vhf-results). Column definitions are in [Reading the test results](#reading-the-test-results).
+
+## P25 Phase 1 and DMR comparison
+
+This table compares one 12.5 kHz VHF voice channel. Static and 50 km/h rows are listed separately. No graph is included. Every published rate or bandwidth figure is cited. A 5 percent FER Es/N0 or dBm figure is filled only when that figure was measured or published. P25 and DMR public sources checked here do not publish a 5 percent FER Es/N0.
+
+| System | Motion | Bandwidth | Gross rate | Voice rate | Codec | FEC | Es/N0 at 5% FER | dBm at 5% FER, NF 5 dB |
+|--------|--------|-----------|------------|------------|-------|-----|-----------------|-------------------------|
+| P25 Phase 1 | static | 12.5 kHz channel [1][2] | 9600 bit/s, 4800 baud, 2 bits/symbol, C4FM [1][3] | 4400 bit/s [1]; 88-bit IMBE frame [4] | IMBE [1][4] | 2800 bit/s FEC and 2400 bit/s signalling [1] | not published | not published |
+| P25 Phase 1 | 50 km/h | 12.5 kHz channel [1][2] | 9600 bit/s [1][3] | 4400 bit/s [1] | IMBE [1][4] | 2800 bit/s FEC and 2400 bit/s signalling [1] | not published | not published |
+| DMR | static | 12.5 kHz RF carrier [5][6] | 9600 bit/s, 4800 symbols/s, 2 bits/symbol, 4FSK [5] | 3600 bit/s vocoder payload including vocoder FEC: 216 bits / 60 ms, or 72 bits / 20 ms [5] | AMBE+2 [7] | vocoder FEC inside the 72-bit / 20 ms frame [5] | not published | not published |
+| DMR | 50 km/h | 12.5 kHz RF carrier [5][6] | 9600 bit/s [5] | 3600 bit/s vocoder payload [5] | AMBE+2 [7] | vocoder FEC inside the 72-bit / 20 ms frame [5] | not published | not published |
+| Bifrost | static, ITU `rural_open` | 12.5 kHz channel spacing target. Computed RRC 99 percent occupied bandwidth 8723 Hz at 7500 symbols/s and alpha 0.35. Formula `Rs*(1+alpha)` = 10125 Hz. Measured 20 dB two-sided pulse bandwidth 9798 Hz. | 15000 bit/s, 7500 QPSK symbols/s, 2 bits/symbol | Opus 7800 bit/s | Opus | LDPC rate 2/3 on voice frames (`ldpc_voice_576_384`) | 10 dB requested Es/N0, mean FER 0.042433 [8] | -120.25 dBm, conversion below |
+| Bifrost | 50 km/h, ITU `vehicle_50kmh` | same as the static Bifrost row | 15000 bit/s | Opus 7800 bit/s | Opus | LDPC rate 2/3 on voice frames | not reached: mean FER is 0.2558 at 15 dB [8] | not reached |
+
+DMR is two-slot TDMA in the 12.5 kHz carrier [6][7]. The 9600 bit/s figure is the carrier gross rate. Each slot carries one voice channel.
+
+The Bifrost 5 percent FER point is the lowest requested Es/N0 in the coded 3-seed sweep at which mean FER is strictly less than 0.05. That sweep is a symbol-rate ITU channel, not an on-air 12.5 kHz receiver measurement [8].
+
+Occupied-bandwidth figures for Bifrost were computed from the same RRC parameters as the GNU Radio 3 TX path: symbol rate 7500, sample rate 75000, alpha 0.35, 110 taps (`python/bifrost_tx_hier.py`). The 99 percent figure is the bandwidth that contains 99 percent of the RRC pulse power spectrum. It was not measured on a radio.
+
+The dBm conversion uses NF 5 dB, N0 = -174 dBm/Hz, and noise bandwidth equal to the symbol rate:
+
+- noise power = -174 + 10*log10(Rs) + 5 dBm
+- dBm = noise power + Es/N0
+
+For Bifrost, Rs = 7500, so noise power = -130.25 dBm. At 10 dB Es/N0 the converted level is -120.25 dBm. This conversion is not a published receiver-sensitivity measurement. It assumes the stated noise density, noise figure, and symbol-rate noise bandwidth, with no extra implementation loss.
+
+P25 transceiver performance is specified in TIA-102.CAAB. The current approved document on the September 2024 PTIG list is TIA-102.CAAB-E [9]. That standard text was not available for this table, so no CAAB sensitivity number is copied here. DMR air-interface documents TS 102 361-1 and TS 102 361-2 likewise do not publish a 5 percent FER Es/N0.
+
+Citations:
+
+1. Wikipedia, Project 25, Phase 1: C4FM, 4800 baud, 2 bits/symbol, 9600 bit/s, 4400 bit/s IMBE voice, 2800 bit/s FEC, 2400 bit/s signalling, 12.5 kHz. https://en.wikipedia.org/wiki/Project_25
+2. PowerTrunk, Pros and Cons of TETRA vs P25: P25 Phase 1 uses 12.5 kHz channels and C4FM. https://www.powertrunk.com/docs/Pros_and_Cons_of_P25_vs_TETRA.pdf
+3. RadioFoundry P25 Phase 1 notes, citing TIA-102.BAAA: C4FM, 4800 symbols/s, 2 bits a symbol. https://radiofoundry.org/docs/spec/p25
+4. RadioFoundry MBE core notes, citing TIA-102.BABA: full-rate IMBE is 88 bits a frame. A 20 ms frame at 88 bits is 4400 bit/s. https://radiofoundry.org/docs/spec/mbe.html
+5. ETSI TS 102 361-1 V2.5.1 (2017-10): 12.5 kHz RF carrier bandwidth (clauses 10.1.2); 4800 symbols/s with 2 bits per symbol (clause 10.2.1); 4FSK (clause 10.2.2); vocoder socket 216 bits per 60 ms (clause 6.1); 20 ms vocoder frames carried as 72-bit frames including FEC (clause 4). https://www.etsi.org/deliver/etsi_ts/102300_102399/10236101/02.05.01_60/ts_10236101v020501p.pdf
+6. DMR Association standards page, archived 2016: DMR operates in 12.5 kHz channels; Tier II specifies two-slot TDMA in 12.5 kHz channels. https://web.archive.org/web/20161216095816/http://dmrassociation.org/dmr-standards.html
+7. Wikipedia, Digital mobile radio: AMBE+2 vocoder; two-slot TDMA in a 12.5 kHz channel. https://en.wikipedia.org/wiki/Digital_mobile_radio
+8. This repository, `tests/itu_vhf_results/coded_3seed_7500/results_mean.csv` and `SUMMARY.md`.
+9. Project 25 Technology Interest Group, Approved Project 25 Standards, approved 13 September 2024, lists TIA-102.CAAB-E. https://www.project25.org/images/stories/ptig/P25_Standards_Documents/P25%20SC%2024-09-002%20P25%20TIA%20Standards_Approved%20Sep2024.pdf
 
 ## Historical modulation notes
 
@@ -769,3 +810,7 @@ For experiments or research on frequencies where encryption is legally permitted
 - [Codec2](https://www.rowetel.com/?page_id=452)
 - [gr-opus](https://github.com/Supermagnum/gr-opus) - Opus codec GNU Radio module
 - [gr-linux-crypto](https://github.com/Supermagnum/gr-linux-crypto) - BrainpoolP256r1 and Linux crypto integration
+- [Project 25 (Wikipedia)](https://en.wikipedia.org/wiki/Project_25) - P25 Phase 1 rates cited in the comparison table
+- [ETSI TS 102 361-1](https://www.etsi.org/deliver/etsi_ts/102300_102399/10236101/02.05.01_60/ts_10236101v020501p.pdf) - DMR air interface
+- [Digital mobile radio (Wikipedia)](https://en.wikipedia.org/wiki/Digital_mobile_radio) - DMR codec and channel notes
+- [Approved Project 25 Standards, PTIG, 13 September 2024](https://www.project25.org/images/stories/ptig/P25_Standards_Documents/P25%20SC%2024-09-002%20P25%20TIA%20Standards_Approved%20Sep2024.pdf)
