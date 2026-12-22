@@ -42,7 +42,7 @@ def test_voice_text_multiplex():
     
     # Create test Opus frames (24 frames)
     opus_frames = []
-    text_message = "Hello from gr-sleipnir!"
+    text_message = "Hello from gr-bifrost!"
     
     builder = VoiceFrameBuilder(
         callsign="TEST",

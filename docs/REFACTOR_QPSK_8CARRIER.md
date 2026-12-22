@@ -2,7 +2,7 @@
 
 ## Overview
 
-Refactoring gr-sleipnir from FSK to 8 parallel QPSK carriers:
+Refactoring gr-bifrost from FSK to 8 parallel QPSK carriers:
 - 8 QPSK carriers, 900 baud per carrier
 - 2 bits per symbol (QPSK)
 - ~1,000-1,200 Hz bandwidth per carrier (with pulse shaping)

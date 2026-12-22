@@ -2,7 +2,7 @@
 """
 Run All Tests
 
-Runs all test suites for gr-sleipnir.
+Runs all test suites for gr-bifrost.
 """
 
 import sys
@@ -59,7 +59,7 @@ def run_test(test_name, test_file):
 def main():
     """Run all tests."""
     print("=" * 60)
-    print("gr-sleipnir Test Suite")
+    print("gr-bifrost Test Suite")
     print("=" * 60)
     
     results = []

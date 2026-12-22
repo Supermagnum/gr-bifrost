@@ -14,7 +14,7 @@ def connect_ptt_to_tx(ptt_block, tx_block):
 
     Args:
         ptt_block: PTT control block (any PTT type)
-        tx_block: TX block (sleipnir_tx_hier or similar)
+        tx_block: TX block (bifrost_tx_hier or similar)
     """
     # Connect PTT state messages to TX control
     ptt_block.message_port_register_out("ptt")
@@ -55,8 +55,8 @@ def create_ptt_handler(ptt_type: str, **kwargs) -> object:
 
     elif ptt_type.lower() == 'zmq':
         # ZMQ PTT uses existing ZMQ control infrastructure
-        from python.zmq_control_helper import SleipnirControlClient
-        return SleipnirControlClient(**kwargs)
+        from python.zmq_control_helper import BifrostControlClient
+        return BifrostControlClient(**kwargs)
 
     else:
         raise ValueError(f"Unknown PTT type: {ptt_type}")

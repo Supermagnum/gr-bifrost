@@ -8,8 +8,8 @@
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/Value.hpp>
 
-#include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
-#include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
+#include <gnuradio-4.0/bifrost/SuperframeAssembler.hpp>
+#include <gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp>
 
 #include <array>
 #include <cstddef>
@@ -19,8 +19,8 @@
 #include <vector>
 
 using namespace boost::ut;
-using namespace gnuradio4::sleipnir;
-namespace sleipnir_detail = gnuradio4::sleipnir::detail;
+using namespace gnuradio4::bifrost;
+namespace bifrost_detail = gnuradio4::bifrost::detail;
 
 namespace {
 
@@ -101,7 +101,7 @@ const suite<"SuperframeAssembler"> SuperframeAssemblerSuite = [] {
         expect(pdu != nullptr);
         if (pdu) {
             constexpr std::size_t expected_bytes
-                = 25UZ * sleipnir_detail::VOICE_FRAME_SIZE; // 25 * 49 = 1225
+                = 25UZ * bifrost_detail::VOICE_FRAME_SIZE; // 25 * 49 = 1225
             expect(pdu->size() == expected_bytes)
                 << "expected 25 frames (" << expected_bytes << " bytes), got " << pdu->size();
         }
@@ -131,7 +131,7 @@ const suite<"SuperframeAssembler"> SuperframeAssemblerSuite = [] {
             const auto* p = firstPduFromSink(sink0);
             expect(p != nullptr);
             if (p) {
-                expect(p->size() == 25UZ * sleipnir_detail::VOICE_FRAME_SIZE)
+                expect(p->size() == 25UZ * bifrost_detail::VOICE_FRAME_SIZE)
                     << "call 0 should have sync frame";
             }
         }
@@ -145,7 +145,7 @@ const suite<"SuperframeAssembler"> SuperframeAssemblerSuite = [] {
             const auto* p = firstPduFromSink(sinkA);
             expect(p != nullptr);
             if (p) {
-                expect(p->size() == 24UZ * sleipnir_detail::VOICE_FRAME_SIZE)
+                expect(p->size() == 24UZ * bifrost_detail::VOICE_FRAME_SIZE)
                     << "call 1 should NOT have sync frame";
             }
         }
@@ -170,7 +170,7 @@ const suite<"SuperframeAssembler"> SuperframeAssemblerSuite = [] {
         if (pdu) {
             // First 8 bytes of the output are the sync frame header.
             std::span<const std::uint8_t> data(pdu->data(), pdu->size());
-            expect(sleipnir_detail::isSyncFrame(data)) << "SYNC_PATTERN 0xDEADBEEFCAFEBABE not found";
+            expect(bifrost_detail::isSyncFrame(data)) << "SYNC_PATTERN 0xDEADBEEFCAFEBABE not found";
         }
     };
 
@@ -192,8 +192,8 @@ const suite<"SuperframeAssembler"> SuperframeAssemblerSuite = [] {
         expect(pdu != nullptr);
         if (pdu) {
             // First voice frame starts at byte 0 (no sync prepended).
-            std::span<const std::uint8_t> first_frame(pdu->data(), sleipnir_detail::VOICE_FRAME_SIZE);
-            expect(sleipnir_detail::hasCallsignMarker(first_frame, "W1AW"))
+            std::span<const std::uint8_t> first_frame(pdu->data(), bifrost_detail::VOICE_FRAME_SIZE);
+            expect(bifrost_detail::hasCallsignMarker(first_frame, "W1AW"))
                 << "callsign bytes not found in first voice frame";
         }
     };
@@ -219,10 +219,10 @@ const suite<"SuperframeAssembler"> SuperframeAssemblerSuite = [] {
         expect(pdu != nullptr);
         if (pdu) {
             // Output should be exactly 24 voice frames (no extra auth frame).
-            expect(pdu->size() == 24UZ * sleipnir_detail::VOICE_FRAME_SIZE)
+            expect(pdu->size() == 24UZ * bifrost_detail::VOICE_FRAME_SIZE)
                 << "without signing, output should be 24 x 48 = 1152 bytes";
             // First byte of first frame should be FRAME_TYPE_VOICE (0x00), not auth.
-            expect((*pdu)[0] == sleipnir_detail::FRAME_TYPE_VOICE)
+            expect((*pdu)[0] == bifrost_detail::FRAME_TYPE_VOICE)
                 << "first frame must be a voice frame when signing is disabled";
         }
     };

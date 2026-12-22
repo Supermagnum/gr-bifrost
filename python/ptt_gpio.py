@@ -82,7 +82,7 @@ class ptt_gpio(gr.sync_block):
                     # Use libgpiod (newer method)
                     self.chip = gpiod.Chip('gpiochip0')
                     self.line = self.chip.get_line(gpio_pin)
-                    self.line.request(consumer='gr-sleipnir', type=gpiod.LINE_REQ_DIR_IN)
+                    self.line.request(consumer='gr-bifrost', type=gpiod.LINE_REQ_DIR_IN)
                 else:
                     # Use RPi.GPIO
                     GPIO.setmode(GPIO.BCM)

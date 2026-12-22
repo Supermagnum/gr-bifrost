@@ -1,13 +1,13 @@
-# gr-sleipnir RX Module - Quick Reference
+# gr-bifrost RX Module - Quick Reference
 
-Quick reference for the RX module. For complete documentation, see [examples/SLEIPNIR_RX_MODULE.md](../examples/SLEIPNIR_RX_MODULE.md).
+Quick reference for the RX module. For complete documentation, see [examples/BIFROST_RX_MODULE.md](../examples/BIFROST_RX_MODULE.md).
 
 ## Quick Start
 
 ```python
-from python.sleipnir_rx_hier import make_sleipnir_rx_hier
+from python.bifrost_rx_hier import make_bifrost_rx_hier
 
-rx = make_sleipnir_rx_hier(
+rx = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     require_signatures=False
 )
@@ -15,8 +15,8 @@ rx = make_sleipnir_rx_hier(
 
 ## Key Components
 
-- **sleipnir_superframe_parser.py** - Parses superframes and handles verification/decryption
-- **sleipnir_rx_hier.py** - Hierarchical block wrapper
+- **bifrost_superframe_parser.py** - Parses superframes and handles verification/decryption
+- **bifrost_rx_hier.py** - Hierarchical block wrapper
 - **zmq_status_output.py** - ZMQ status and audio output
 
 ## Inputs
@@ -121,4 +121,4 @@ rx.set_msg_handler(pmt.intern("text_out"), handle_text)
 - Frame type identification ensures proper routing
 - No cross-contamination between voice, APRS, and text data types
 
-For detailed documentation, see [examples/SLEIPNIR_RX_MODULE.md](../examples/SLEIPNIR_RX_MODULE.md).
+For detailed documentation, see [examples/BIFROST_RX_MODULE.md](../examples/BIFROST_RX_MODULE.md).

@@ -1,10 +1,10 @@
 # APRS and Text Messaging Integration
 
-This document describes the APRS and text messaging capabilities in gr-sleipnir, which allow simultaneous transmission of voice, APRS packets, and text messages within the same superframe structure.
+This document describes the APRS and text messaging capabilities in gr-bifrost, which allow simultaneous transmission of voice, APRS packets, and text messages within the same superframe structure.
 
 ## Overview
 
-gr-sleipnir supports multiplexing of three data types within a single superframe:
+gr-bifrost supports multiplexing of three data types within a single superframe:
 - **Voice**: Opus-encoded audio (primary)
 - **APRS**: Automatic Packet Reporting System packets (position, status, etc.)
 - **Text**: Text messages for chat or data exchange
@@ -54,7 +54,7 @@ When APRS or text messages are queued, they replace voice frames in the superfra
 
 ### Message Ports
 
-The TX hierarchical block (`sleipnir_tx_hier`) provides two message input ports:
+The TX hierarchical block (`bifrost_tx_hier`) provides two message input ports:
 
 1. **`aprs_in`**: APRS packet input
 2. **`text_in`**: Text message input
@@ -62,11 +62,11 @@ The TX hierarchical block (`sleipnir_tx_hier`) provides two message input ports:
 ### Sending APRS Packets
 
 ```python
-from gnuradio import sleipnir
+from gnuradio import bifrost
 from gnuradio.gr import pmt
 
 # Create TX block
-tx = sleipnir.make_sleipnir_tx_hier(
+tx = bifrost.make_bifrost_tx_hier(
     callsign="N0CALL",
     enable_signing=False,
     enable_encryption=False
@@ -91,7 +91,7 @@ tx.message_port_pub(pmt.intern("aprs_in"), pmt.cons(meta, aprs_pmt))
 
 ```python
 # Create text message
-text_data = b"Hello from gr-sleipnir!"
+text_data = b"Hello from gr-bifrost!"
 text_pmt = pmt.init_u8vector(len(text_data), list(text_data))
 meta = pmt.make_dict()
 
@@ -129,7 +129,7 @@ tx.message_port_pub(pmt.intern("text_in"), pmt.cons(pmt.make_dict(), text_pmt))
 
 ### Message Ports
 
-The RX hierarchical block (`sleipnir_rx_hier`) provides two message output ports:
+The RX hierarchical block (`bifrost_rx_hier`) provides two message output ports:
 
 1. **`aprs_out`**: APRS packet output
 2. **`text_out`**: Text message output
@@ -137,11 +137,11 @@ The RX hierarchical block (`sleipnir_rx_hier`) provides two message output ports
 ### Receiving APRS Packets
 
 ```python
-from gnuradio import sleipnir
+from gnuradio import bifrost
 from gnuradio.gr import pmt
 
 # Create RX block
-rx = sleipnir.make_sleipnir_rx_hier(
+rx = bifrost.make_bifrost_rx_hier(
     local_callsign="N0CALL",
     require_signatures=False
 )
@@ -317,26 +317,26 @@ tx.message_port_pub(pmt.intern("text_in"), pmt.cons(pmt.make_dict(), text_pmt))
 
 ### TX Block Configuration
 
-In GRC, the `sleipnir_tx_hier` block exposes:
+In GRC, the `bifrost_tx_hier` block exposes:
 - **aprs_in**: Message port (optional) - connect APRS source blocks
 - **text_in**: Message port (optional) - connect text source blocks
 
 ### RX Block Configuration
 
-In GRC, the `sleipnir_rx_hier` block exposes:
+In GRC, the `bifrost_rx_hier` block exposes:
 - **aprs_out**: Message port (optional) - connect APRS sink blocks
 - **text_out**: Message port (optional) - connect text sink blocks
 
 ### Example GRC Flowgraph
 
 ```
-[Audio Source] → [sleipnir_tx_hier]
+[Audio Source] → [bifrost_tx_hier]
                       ↑
 [APRS Source] ────────┘ (aprs_in)
                       ↑
 [Text Source] ────────┘ (text_in)
 
-[sleipnir_rx_hier] → [Audio Sink]
+[bifrost_rx_hier] → [Audio Sink]
          │
          ├─ (aprs_out) → [APRS Sink]
          └─ (text_out) → [Text Sink]
@@ -347,7 +347,7 @@ In GRC, the `sleipnir_rx_hier` block exposes:
 Run the comprehensive test suite:
 
 ```bash
-cd /home/haaken/github-projects/gr-sleipnir
+cd /home/haaken/github-projects/gr-bifrost
 python3 tests/test_aprs_text_messaging.py
 ```
 

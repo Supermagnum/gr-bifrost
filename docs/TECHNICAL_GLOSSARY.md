@@ -1,6 +1,6 @@
 # Technical Glossary
 
-This document explains technical terms and jargon used throughout the gr-sleipnir documentation and codebase.
+This document explains technical terms and jargon used throughout the gr-bifrost documentation and codebase.
 
 ## Table of Contents
 
@@ -17,22 +17,22 @@ This document explains technical terms and jargon used throughout the gr-sleipni
 ## Modulation and Signal Processing
 
 ### 4FSK (4-level Frequency Shift Keying)
-A digital modulation scheme where 4 different frequency levels represent 2 bits per symbol. In gr-sleipnir, 4FSK operates at 4,800 symbols/second, providing 9,600 bps gross data rate. Each symbol represents one of 4 frequencies, allowing 2 bits to be transmitted per symbol.
+A digital modulation scheme where 4 different frequency levels represent 2 bits per symbol. In gr-bifrost, 4FSK operates at 4,800 symbols/second, providing 9,600 bps gross data rate. Each symbol represents one of 4 frequencies, allowing 2 bits to be transmitted per symbol.
 
-**Usage**: Standard mode for gr-sleipnir, provides good balance between performance and SNR requirements.
+**Usage**: Standard mode for gr-bifrost, provides good balance between performance and SNR requirements.
 
 ### 8FSK (8-level Frequency Shift Keying)
-A digital modulation scheme where 8 different frequency levels represent 3 bits per symbol. In gr-sleipnir, 8FSK operates at 4,800 symbols/second, providing 14,400 bps gross data rate. Each symbol represents one of 8 frequencies, allowing 3 bits to be transmitted per symbol.
+A digital modulation scheme where 8 different frequency levels represent 3 bits per symbol. In gr-bifrost, 8FSK operates at 4,800 symbols/second, providing 14,400 bps gross data rate. Each symbol represents one of 8 frequencies, allowing 3 bits to be transmitted per symbol.
 
-**Usage**: High-performance mode for gr-sleipnir, provides better audio quality but requires higher SNR.
+**Usage**: High-performance mode for gr-bifrost, provides better audio quality but requires higher SNR.
 
 ### Symbol Rate
-The number of symbols transmitted per second. In gr-sleipnir, both 4FSK and 8FSK use 4,800 symbols/second. The symbol rate determines the bandwidth requirement and is independent of the number of levels (4 vs 8).
+The number of symbols transmitted per second. In gr-bifrost, both 4FSK and 8FSK use 4,800 symbols/second. The symbol rate determines the bandwidth requirement and is independent of the number of levels (4 vs 8).
 
 **Units**: Symbols per second (sps) or baud
 
 ### Deviation
-The frequency offset from the center frequency for each symbol level. In gr-sleipnir, FSK deviation is 2,400 Hz, meaning each symbol level is offset by ±2,400 Hz from the center frequency.
+The frequency offset from the center frequency for each symbol level. In gr-bifrost, FSK deviation is 2,400 Hz, meaning each symbol level is offset by ±2,400 Hz from the center frequency.
 
 **Units**: Hertz (Hz)
 
@@ -42,7 +42,7 @@ The range of frequencies occupied by the signal. For 4FSK: ~9-10 kHz, for 8FSK: 
 **Units**: Hertz (Hz) or kilohertz (kHz)
 
 ### SNR (Signal-to-Noise Ratio)
-The ratio of signal power to noise power, measured in decibels (dB). Higher SNR means better signal quality and lower error rates. gr-sleipnir achieves operational performance (FER < 5%) at -1 dB SNR for 4FSK and 0-1 dB SNR for 8FSK.
+The ratio of signal power to noise power, measured in decibels (dB). Higher SNR means better signal quality and lower error rates. gr-bifrost achieves operational performance (FER < 5%) at -1 dB SNR for 4FSK and 0-1 dB SNR for 8FSK.
 
 **Units**: Decibels (dB)
 
@@ -59,7 +59,7 @@ The SNR point where FER drops below a practical threshold (typically 5% for voic
 ## Error Correction and Coding
 
 ### LDPC (Low-Density Parity-Check)
-A forward error correction (FEC) code that uses a sparse parity-check matrix. LDPC codes are highly efficient and can approach Shannon limit performance. gr-sleipnir uses:
+A forward error correction (FEC) code that uses a sparse parity-check matrix. LDPC codes are highly efficient and can approach Shannon limit performance. gr-bifrost uses:
 - Rate 3/4 LDPC for 4FSK (3 data bits for every 4 coded bits)
 - Rate 2/3 LDPC for 8FSK (2 data bits for every 3 coded bits)
 
@@ -102,7 +102,7 @@ The percentage of frames that fail to decode correctly. Calculated as `frame_err
 ### FER Floor
 The minimum FER achievable even at very high SNR. For hard-decision LDPC decoders, this is typically 4-6% due to fundamental limitations of hard-decision decoding.
 
-**gr-sleipnir**: 6.45% for 4FSK, 6.92% for 8FSK at SNR ≥ 10 dB
+**gr-bifrost**: 6.45% for 4FSK, 6.92% for 8FSK at SNR ≥ 10 dB
 
 ### BER (Bit Error Rate)
 The percentage of bits that are incorrect after decoding. Generally lower than FER because a single bit error may not cause a frame error.
@@ -112,7 +112,7 @@ The percentage of bits that are incorrect after decoding. Generally lower than F
 ### WarpQ Score
 A perceptual audio quality metric that compares decoded audio to reference audio. Scores range from 0 (worst) to 5 (best). Higher scores indicate better audio quality.
 
-**gr-sleipnir**: Mean WarpQ of 4.83 indicates excellent audio quality.
+**gr-bifrost**: Mean WarpQ of 4.83 indicates excellent audio quality.
 
 **Interpretation**:
 - WarpQ > 4.5: Excellent quality
@@ -123,7 +123,7 @@ A perceptual audio quality metric that compares decoded audio to reference audio
 ### Pass Rate
 The percentage of tests that meet all validation criteria (FER threshold, WarpQ threshold, etc.). Used to assess overall system performance.
 
-**gr-sleipnir**: 81.4% overall pass rate (Phase 3 complete)
+**gr-bifrost**: 81.4% overall pass rate (Phase 3 complete)
 
 ## Channel Models
 
@@ -152,7 +152,7 @@ A channel impairment where the receiver's local oscillator frequency differs fro
 - Doppler shift (mobile operation)
 - Crystal oscillator inaccuracy
 
-**gr-sleipnir tolerance**:
+**gr-bifrost tolerance**:
 - ±100 Hz: Excellent (FER ~5%, recommended)
 - ±500 Hz: Good (FER ~6%, acceptable)
 - ±1000 Hz: Marginal (FER ~11%, may cause issues)
@@ -163,26 +163,26 @@ An ideal channel model with no impairments - perfect synchronization, no noise, 
 ## Cryptography
 
 ### ECDSA (Elliptic Curve Digital Signature Algorithm)
-A digital signature algorithm based on elliptic curve cryptography. Used in gr-sleipnir for authentication (signing and verification).
+A digital signature algorithm based on elliptic curve cryptography. Used in gr-bifrost for authentication (signing and verification).
 
 **Usage**: Verifies that messages come from the claimed sender and have not been modified.
 
 **Note**: Signing and verification are NOT encryption - they do not hide message content.
 
 ### ChaCha20-Poly1305
-A symmetric encryption algorithm combining ChaCha20 stream cipher with Poly1305 message authentication code (MAC). Used in gr-sleipnir for authenticated encryption.
+A symmetric encryption algorithm combining ChaCha20 stream cipher with Poly1305 message authentication code (MAC). Used in gr-bifrost for authenticated encryption.
 
 **Usage**: Encrypts message content and provides integrity verification.
 
 **Note**: Encryption DOES hide message content and may be restricted in some jurisdictions.
 
 ### MAC (Message Authentication Code)
-A cryptographic checksum that verifies message integrity and authenticity. Poly1305 is the MAC used with ChaCha20 in gr-sleipnir.
+A cryptographic checksum that verifies message integrity and authenticity. Poly1305 is the MAC used with ChaCha20 in gr-bifrost.
 
 **Usage**: Detects if encrypted data has been modified or corrupted.
 
 ### BrainpoolP256r1
-A specific elliptic curve defined by the Brainpool standard. Used in gr-sleipnir for ECDSA signatures. Chosen for its battery-friendly characteristics (efficient computation on low-power devices).
+A specific elliptic curve defined by the Brainpool standard. Used in gr-bifrost for ECDSA signatures. Chosen for its battery-friendly characteristics (efficient computation on low-power devices).
 
 ### Key Pair
 A pair of cryptographic keys: a private key (kept secret) and a public key (shared). Used for:
@@ -200,9 +200,9 @@ The process of checking that a digital signature is valid. Verifies:
 ## Audio Codecs
 
 ### Opus
-A modern, open-source audio codec developed by the IETF and Xiph.org. Provides excellent audio quality at low bitrates. Used in gr-sleipnir for voice encoding.
+A modern, open-source audio codec developed by the IETF and Xiph.org. Provides excellent audio quality at low bitrates. Used in gr-bifrost for voice encoding.
 
-**gr-sleipnir usage**:
+**gr-bifrost usage**:
 - 4FSK: 6,000 bps Opus
 - 8FSK: 8,000 bps Opus
 
@@ -221,19 +221,19 @@ A proprietary speech codec used in DMR, D-STAR, Fusion, and P25 systems. Typical
 ### Bitrate
 The number of bits per second used to encode audio. Higher bitrates generally provide better quality but require more bandwidth.
 
-**gr-sleipnir**: 6,000 bps (4FSK) or 8,000 bps (8FSK)
+**gr-bifrost**: 6,000 bps (4FSK) or 8,000 bps (8FSK)
 
 ## Protocol and Framing
 
 ### Superframe
-A collection of frames that form a complete transmission unit. In gr-sleipnir, a superframe contains:
+A collection of frames that form a complete transmission unit. In gr-bifrost, a superframe contains:
 - 1 authentication frame (Frame 0, optional)
 - 24 voice frames (Frames 1-24)
 
 **Duration**: ~1 second of audio (24 frames × 40 ms per frame)
 
 ### Frame
-A single data unit containing encoded audio, metadata, and error correction. In gr-sleipnir:
+A single data unit containing encoded audio, metadata, and error correction. In gr-bifrost:
 - Voice frames: 40 bytes of Opus-encoded audio
 - Authentication frame: Signature and metadata
 
@@ -247,31 +247,31 @@ A special frame used for receiver synchronization. Contains a known pattern that
 ### PDU (Packet Data Unit)
 A data structure used in GNU Radio for passing messages between blocks. Contains both data and metadata.
 
-**Usage**: Used internally in gr-sleipnir for frame routing and processing.
+**Usage**: Used internally in gr-bifrost for frame routing and processing.
 
 ### Callsign
-An amateur radio identifier assigned to licensed operators. In gr-sleipnir, callsigns are embedded in frames for identification and routing.
+An amateur radio identifier assigned to licensed operators. In gr-bifrost, callsigns are embedded in frames for identification and routing.
 
 **Usage**: Identifies the sender and can be used for recipient filtering.
 
 ## Hardware and Radio Terms
 
 ### NFM (Narrowband Frequency Modulation)
-A modulation mode used in amateur radio where the signal bandwidth is limited (typically 12.5 kHz or 25 kHz channel spacing). gr-sleipnir is designed to fit within NFM channel spacing.
+A modulation mode used in amateur radio where the signal bandwidth is limited (typically 12.5 kHz or 25 kHz channel spacing). gr-bifrost is designed to fit within NFM channel spacing.
 
 ### TCXO (Temperature Compensated Crystal Oscillator)
-A high-stability oscillator that maintains frequency accuracy across temperature changes. Recommended for gr-sleipnir to meet ±100 Hz frequency stability requirement.
+A high-stability oscillator that maintains frequency accuracy across temperature changes. Recommended for gr-bifrost to meet ±100 Hz frequency stability requirement.
 
 **Alternative**: Standard crystal oscillators may drift ±500 Hz or more, causing performance degradation.
 
 ### PTT (Push-to-Talk)
-A control mechanism that activates the transmitter when pressed. In gr-sleipnir, PTT can be controlled via GPIO or ZeroMQ messages.
+A control mechanism that activates the transmitter when pressed. In gr-bifrost, PTT can be controlled via GPIO or ZeroMQ messages.
 
 ### GPIO (General Purpose Input/Output)
-Hardware pins on a computer (e.g., Raspberry Pi) that can be controlled by software. Used in gr-sleipnir for PTT control.
+Hardware pins on a computer (e.g., Raspberry Pi) that can be controlled by software. Used in gr-bifrost for PTT control.
 
 ### ZeroMQ
-A messaging library that enables inter-process communication. Used in gr-sleipnir for PTT control and status messaging.
+A messaging library that enables inter-process communication. Used in gr-bifrost for PTT control and status messaging.
 
 ## Testing and Analysis
 
@@ -319,22 +319,22 @@ A measure of variability relative to the mean. Lower CV indicates more stable/co
 ## Additional Terms
 
 ### GNU Radio
-An open-source software framework for building software-defined radio (SDR) applications. gr-sleipnir is built on GNU Radio.
+An open-source software framework for building software-defined radio (SDR) applications. gr-bifrost is built on GNU Radio.
 
 ### OOT (Out-of-Tree) Module
-A GNU Radio module that is not part of the core GNU Radio distribution. gr-sleipnir and its dependencies (gr-opus, gr-linux-crypto, etc.) are OOT modules.
+A GNU Radio module that is not part of the core GNU Radio distribution. gr-bifrost and its dependencies (gr-opus, gr-linux-crypto, etc.) are OOT modules.
 
 ### Flowgraph
 A GNU Radio program that connects signal processing blocks together. Defines how data flows through the system.
 
 ### Hierarchical Block
-A GNU Radio block that contains other blocks, creating a reusable sub-flowgraph. `sleipnir_tx_hier` and `sleipnir_rx_hier` are hierarchical blocks.
+A GNU Radio block that contains other blocks, creating a reusable sub-flowgraph. `bifrost_tx_hier` and `bifrost_rx_hier` are hierarchical blocks.
 
 ### PMT (Polymorphic Type)
 GNU Radio's data type for passing messages and metadata between blocks. Used for control signals, status messages, and non-stream data.
 
 ### Sample Rate
-The number of samples per second processed by the system. In gr-sleipnir:
+The number of samples per second processed by the system. In gr-bifrost:
 - RF sample rate: 48,000 samples/second
 - Audio sample rate: 8,000 samples/second
 
@@ -344,10 +344,10 @@ The number of samples per second processed by the system. In gr-sleipnir:
 A representation of complex signals using two components: in-phase (I) and quadrature (Q). Used in digital signal processing for modulation and demodulation.
 
 ### APRS (Automatic Packet Reporting System)
-A digital communications protocol used in amateur radio for real-time data exchange (position, weather, messages). gr-sleipnir supports APRS packet transmission.
+A digital communications protocol used in amateur radio for real-time data exchange (position, weather, messages). gr-bifrost supports APRS packet transmission.
 
 ### Multiplexing
-Combining multiple data streams into a single transmission. gr-sleipnir multiplexes voice, text messages, and APRS packets in the same superframe.
+Combining multiple data streams into a single transmission. gr-bifrost multiplexes voice, text messages, and APRS packets in the same superframe.
 
 ---
 

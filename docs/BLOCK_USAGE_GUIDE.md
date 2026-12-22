@@ -1,11 +1,11 @@
-# gr-sleipnir Block Usage Guide
+# gr-bifrost Block Usage Guide
 
-Complete reference for using gr-sleipnir TX and RX hierarchical blocks, including all parameters, inputs, outputs, and cryptographic operations.
+Complete reference for using gr-bifrost TX and RX hierarchical blocks, including all parameters, inputs, outputs, and cryptographic operations.
 
 ## Table of Contents
 
-- [TX Block (`sleipnir_tx_hier`)](#tx-block-sleipnir_tx_hier)
-- [RX Block (`sleipnir_rx_hier`)](#rx-block-sleipnir_rx_hier)
+- [TX Block (`bifrost_tx_hier`)](#tx-block-bifrost_tx_hier)
+- [RX Block (`bifrost_rx_hier`)](#rx-block-bifrost_rx_hier)
 - [Cryptographic Operations](#cryptographic-operations)
 - [Legal and Regulatory Information](#legal-and-regulatory-information)
 - [Message Port Reference](#message-port-reference)
@@ -13,17 +13,17 @@ Complete reference for using gr-sleipnir TX and RX hierarchical blocks, includin
 
 ---
 
-## TX Block (`sleipnir_tx_hier`)
+## TX Block (`bifrost_tx_hier`)
 
 ### Block Overview
 
-The `sleipnir_tx_hier` block provides a complete transmit chain for gr-sleipnir digital voice communication.
+The `bifrost_tx_hier` block provides a complete transmit chain for gr-bifrost digital voice communication.
 
-**Location**: `python/sleipnir_tx_hier.py`
+**Location**: `python/bifrost_tx_hier.py`
 
 **Import**:
 ```python
-from python.sleipnir_tx_hier import make_sleipnir_tx_hier
+from python.bifrost_tx_hier import make_bifrost_tx_hier
 ```
 
 ### Block Parameters
@@ -74,10 +74,10 @@ from python.sleipnir_tx_hier import make_sleipnir_tx_hier
 
 ```python
 from gnuradio import gr, blocks
-from python.sleipnir_tx_hier import make_sleipnir_tx_hier
+from python.bifrost_tx_hier import make_bifrost_tx_hier
 
 # Create TX block
-tx_block = make_sleipnir_tx_hier(
+tx_block = make_bifrost_tx_hier(
     callsign="N0CALL",
     audio_samp_rate=8000.0,
     rf_samp_rate=48000.0,
@@ -98,17 +98,17 @@ tb.run()
 
 ---
 
-## RX Block (`sleipnir_rx_hier`)
+## RX Block (`bifrost_rx_hier`)
 
 ### Block Overview
 
-The `sleipnir_rx_hier` block provides a complete receive chain for gr-sleipnir digital voice communication.
+The `bifrost_rx_hier` block provides a complete receive chain for gr-bifrost digital voice communication.
 
-**Location**: `python/sleipnir_rx_hier.py`
+**Location**: `python/bifrost_rx_hier.py`
 
 **Import**:
 ```python
-from python.sleipnir_rx_hier import make_sleipnir_rx_hier
+from python.bifrost_rx_hier import make_bifrost_rx_hier
 ```
 
 ### Block Parameters
@@ -159,10 +159,10 @@ from python.sleipnir_rx_hier import make_sleipnir_rx_hier
 
 ```python
 from gnuradio import gr, blocks
-from python.sleipnir_rx_hier import make_sleipnir_rx_hier
+from python.bifrost_rx_hier import make_bifrost_rx_hier
 
 # Create RX block
-rx_block = make_sleipnir_rx_hier(
+rx_block = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     private_key_path="/path/to/private_key.pem",
     require_signatures=True,  # Require valid signatures
@@ -191,7 +191,7 @@ tb.run()
 
 ### Overview
 
-gr-sleipnir supports two cryptographic operations:
+gr-bifrost supports two cryptographic operations:
 
 1. **ECDSA Signing/Verification** (BrainpoolP256r1) - For authentication and message integrity
 2. **ChaCha20-Poly1305 Encryption/Decryption** - For message confidentiality
@@ -215,7 +215,7 @@ gr-sleipnir supports two cryptographic operations:
 
 **Usage**:
 ```python
-tx_block = make_sleipnir_tx_hier(
+tx_block = make_bifrost_tx_hier(
     callsign="N0CALL",
     enable_signing=True,
     private_key_path="/path/to/private_key.pem"
@@ -248,7 +248,7 @@ openssl ec -in private_key.pem -pubout -out public_key.pem
 
 **Usage**:
 ```python
-rx_block = make_sleipnir_rx_hier(
+rx_block = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     require_signatures=True,  # Reject unsigned messages
     public_key_store_path="/path/to/public_keys"  # Directory with CALLSIGN.pem files
@@ -285,7 +285,7 @@ rx_block = make_sleipnir_rx_hier(
 import secrets
 mac_key = secrets.token_bytes(32)
 
-tx_block = make_sleipnir_tx_hier(
+tx_block = make_bifrost_tx_hier(
     callsign="N0CALL",
     enable_encryption=True,
     mac_key=mac_key
@@ -326,7 +326,7 @@ tx_block.message_port_pub("ctrl", ctrl_msg)
 # Same MAC key as TX
 mac_key = b"your-32-byte-key-here-123456789012"  # 32 bytes
 
-rx_block = make_sleipnir_rx_hier(
+rx_block = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     private_key_path="/path/to/private_key.pem"  # For recipient checking
 )
@@ -351,7 +351,7 @@ from gnuradio import linux_crypto
 
 # Use kernel keyring
 keyring_source = linux_crypto.kernel_keyring_source(
-    key_id="sleipnir_tx_key"
+    key_id="bifrost_tx_key"
 )
 
 # Connect to TX block
@@ -364,7 +364,7 @@ from gnuradio import linux_crypto
 
 # Use kernel keyring
 keyring_source = linux_crypto.kernel_keyring_source(
-    key_id="sleipnir_rx_key"
+    key_id="bifrost_rx_key"
 )
 
 # Connect to RX block
@@ -526,7 +526,7 @@ PMT pair `(meta, data)`:
 ```python
 import pmt
 
-text_data = b"Hello from gr-sleipnir!"
+text_data = b"Hello from gr-bifrost!"
 text_pmt = pmt.init_u8vector(len(text_data), list(text_data))
 meta = pmt.make_dict()
 tx_block.message_port_pub("text_in", pmt.cons(meta, text_pmt))
@@ -645,9 +645,9 @@ rx_block.set_msg_handler("text_out", handle_text)
 
 ```python
 from gnuradio import gr, blocks
-from python.sleipnir_tx_hier import make_sleipnir_tx_hier
+from python.bifrost_tx_hier import make_bifrost_tx_hier
 
-tx_block = make_sleipnir_tx_hier(
+tx_block = make_bifrost_tx_hier(
     callsign="N0CALL",
     fsk_levels=4  # 4FSK mode
 )
@@ -656,7 +656,7 @@ tx_block = make_sleipnir_tx_hier(
 ### TX with Signing Only
 
 ```python
-tx_block = make_sleipnir_tx_hier(
+tx_block = make_bifrost_tx_hier(
     callsign="N0CALL",
     enable_signing=True,
     private_key_path="/path/to/private_key.pem"
@@ -670,7 +670,7 @@ import secrets
 
 mac_key = secrets.token_bytes(32)
 
-tx_block = make_sleipnir_tx_hier(
+tx_block = make_bifrost_tx_hier(
     callsign="N0CALL",
     enable_encryption=True,
     mac_key=mac_key
@@ -690,7 +690,7 @@ import secrets
 
 mac_key = secrets.token_bytes(32)
 
-tx_block = make_sleipnir_tx_hier(
+tx_block = make_bifrost_tx_hier(
     callsign="N0CALL",
     enable_signing=True,
     enable_encryption=True,
@@ -709,9 +709,9 @@ tx_block.message_port_pub("ctrl", ctrl_msg)
 
 ```python
 from gnuradio import gr, blocks
-from python.sleipnir_rx_hier import make_sleipnir_rx_hier
+from python.bifrost_rx_hier import make_bifrost_rx_hier
 
-rx_block = make_sleipnir_rx_hier(
+rx_block = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     fsk_levels=4  # 4FSK mode
 )
@@ -720,7 +720,7 @@ rx_block = make_sleipnir_rx_hier(
 ### RX with Signature Verification
 
 ```python
-rx_block = make_sleipnir_rx_hier(
+rx_block = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     require_signatures=True,  # Reject unsigned messages
     public_key_store_path="/path/to/public_keys"
@@ -739,7 +739,7 @@ rx_block.set_msg_handler("status", handle_status)
 ```python
 mac_key = b"your-32-byte-key-here-123456789012"  # Must match TX key
 
-rx_block = make_sleipnir_rx_hier(
+rx_block = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     private_key_path="/path/to/private_key.pem"  # For recipient checking
 )
@@ -757,7 +757,7 @@ rx_block.message_port_pub("ctrl", ctrl_msg)
 ```python
 mac_key = b"your-32-byte-key-here-123456789012"
 
-rx_block = make_sleipnir_rx_hier(
+rx_block = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     require_signatures=True,
     public_key_store_path="/path/to/public_keys",
@@ -785,8 +785,8 @@ rx_block.set_msg_handler("status", handle_status)
 from gnuradio import linux_crypto
 
 # TX with kernel keyring
-keyring_tx = linux_crypto.kernel_keyring_source(key_id="sleipnir_tx_key")
-tx_block = make_sleipnir_tx_hier(
+keyring_tx = linux_crypto.kernel_keyring_source(key_id="bifrost_tx_key")
+tx_block = make_bifrost_tx_hier(
     callsign="N0CALL",
     enable_signing=True,
     enable_encryption=True
@@ -795,8 +795,8 @@ tx_block = make_sleipnir_tx_hier(
 tb.msg_connect(keyring_tx, "message_out", tx_block, "key_source")
 
 # RX with kernel keyring
-keyring_rx = linux_crypto.kernel_keyring_source(key_id="sleipnir_rx_key")
-rx_block = make_sleipnir_rx_hier(
+keyring_rx = linux_crypto.kernel_keyring_source(key_id="bifrost_rx_key")
+rx_block = make_bifrost_rx_hier(
     local_callsign="N0CALL",
     require_signatures=True,
     public_key_store_path="/path/to/public_keys"

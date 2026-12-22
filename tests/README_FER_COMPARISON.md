@@ -1,6 +1,6 @@
 # FER Comparison Sample Generation
 
-This tool generates audio comparison samples at specific Frame Error Rate (FER) levels to demonstrate gr-sleipnir performance compared to M17 Codec2.
+This tool generates audio comparison samples at specific Frame Error Rate (FER) levels to demonstrate gr-bifrost performance compared to M17 Codec2.
 
 ## Overview
 
@@ -17,7 +17,7 @@ Each sample is compared with M17 Codec2 at similar SNR conditions.
 ### Basic Usage
 
 ```bash
-cd /home/haaken/github-projects/gr-sleipnir
+cd /home/haaken/github-projects/gr-bifrost
 python3 tests/generate_fer_comparison_samples.py
 ```
 
@@ -75,10 +75,10 @@ sudo make install
 If m17-tools is not available, you can generate M17 samples manually:
 
 1. Encode audio with Codec2 at 3.2 kbps (M17 standard)
-2. Transmit through channel at similar SNR as gr-sleipnir samples
+2. Transmit through channel at similar SNR as gr-bifrost samples
 3. Decode and save output
 
-Note: M17 waterfall SNR is approximately +5 dB higher than gr-sleipnir, so adjust SNR accordingly for fair comparison.
+Note: M17 waterfall SNR is approximately +5 dB higher than gr-bifrost, so adjust SNR accordingly for fair comparison.
 
 ## Understanding the Results
 
@@ -105,13 +105,13 @@ WarpQ scores are included in the summary:
 
 ## Performance Notes
 
-### gr-sleipnir vs M17
+### gr-bifrost vs M17
 
 Based on test results:
-- **gr-sleipnir (8FSK)**: Operational SNR 0-1 dB, FER floor ~5-7%
+- **gr-bifrost (8FSK)**: Operational SNR 0-1 dB, FER floor ~5-7%
 - **M17**: Waterfall SNR ~+5 dB, uses Codec2 3.2 kbps
-- **Advantage**: gr-sleipnir achieves ~6 dB better SNR performance
-- **Audio Quality**: gr-sleipnir uses Opus 6-8 kbps vs M17's Codec2 3.2 kbps, providing superior audio quality
+- **Advantage**: gr-bifrost achieves ~6 dB better SNR performance
+- **Audio Quality**: gr-bifrost uses Opus 6-8 kbps vs M17's Codec2 3.2 kbps, providing superior audio quality
 
 ### FER Floor Limitation
 

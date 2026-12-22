@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Frame-aware LDPC decoder router for gr-sleipnir RX.
+Frame-aware LDPC decoder router for gr-bifrost RX.
 
 Routes soft decisions to appropriate decoders based on frame number:
 - Frame 0: 1536 soft bits -> auth decoder -> 64 bytes

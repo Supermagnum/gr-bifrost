@@ -75,7 +75,7 @@ blocks:
     comment: LDPC encoder definition (rate 3/4)
     dim1: '1'
     dim2: '1'
-    file: /home/haaken/github-projects/gr-sleipnir/ldpc_matrices/ldpc_rate34.alist
+    file: /home/haaken/github-projects/gr-bifrost/ldpc_matrices/ldpc_rate34.alist
     ndim: '0'
     value: '"ok"'
   states:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Results Analyzer for gr-sleipnir Test Suite
+Results Analyzer for gr-bifrost Test Suite
 
 Analyzes test results and generates reports and visualizations.
 """
@@ -215,7 +215,7 @@ class ResultsAnalyzer:
             pass_criteria: Pass criteria dictionary
         """
         report_lines = []
-        report_lines.append("# gr-sleipnir Comprehensive Test Report\n")
+        report_lines.append("# gr-bifrost Comprehensive Test Report\n")
         report_lines.append(f"Generated: {datetime.now().isoformat()}\n\n")
         
         # Summary statistics
@@ -515,7 +515,7 @@ class ResultsAnalyzer:
 
 def main():
     """Main entry point."""
-    parser = argparse.ArgumentParser(description='Analyze gr-sleipnir test results')
+    parser = argparse.ArgumentParser(description='Analyze gr-bifrost test results')
     parser.add_argument('--input', type=str, required=True,
                        help='Input results JSON file')
     parser.add_argument('--output', type=str,

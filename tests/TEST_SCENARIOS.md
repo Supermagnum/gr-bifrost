@@ -1,6 +1,6 @@
 # Test Scenarios Documentation
 
-Detailed documentation of test scenarios for gr-sleipnir.
+Detailed documentation of test scenarios for gr-bifrost.
 
 ## Test Scenarios
 

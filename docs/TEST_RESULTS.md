@@ -1,6 +1,6 @@
 # Test Results Summary
 
-Comprehensive test results for gr-sleipnir.
+Comprehensive test results for gr-bifrost.
 
 ## Test Status
 
@@ -105,7 +105,7 @@ Comprehensive test results for gr-sleipnir.
      - Frequency offset: 12-20% (reflects known degradation)
 
 5. **Competitive Analysis**:
-   - **vs M17**: ~4-5 dB advantage (M17: +5 dB waterfall, gr-sleipnir: 0-1 dB operational)
+   - **vs M17**: ~4-5 dB advantage (M17: +5 dB waterfall, gr-bifrost: 0-1 dB operational)
    - **Limitation**: 4-5% FER floor prevents achieving <1% FER (hard-decision decoder)
 
 ## Unit Test Suite Results
@@ -158,10 +158,10 @@ All 14 Python modules import successfully:
 - crypto_helpers
 - voice_frame_builder
 - superframe_controller
-- sleipnir_superframe_assembler
-- sleipnir_superframe_parser
-- sleipnir_tx_hier
-- sleipnir_rx_hier
+- bifrost_superframe_assembler
+- bifrost_superframe_parser
+- bifrost_tx_hier
+- bifrost_rx_hier
 - ptt_gpio
 - ptt_serial
 - ptt_vox
@@ -292,7 +292,7 @@ Comprehensive analysis reports have been generated from Phase 2 results:
 - **FER Floor Analysis**: Hard-decision decoder limitation quantification
 - **Channel Validation**: Clean vs AWGN comparison
 - **Test Coverage Report**: SNR points tested, distribution analysis
-- **Comparative Analysis**: gr-sleipnir vs M17 comparison
+- **Comparative Analysis**: gr-bifrost vs M17 comparison
 - **Failure Mode Analysis**: Failure distribution by reason and SNR
 - **Performance Summary**: 1-page summary for documentation
 - **Technical Deep Dive**: LDPC performance, modulation efficiency
@@ -303,12 +303,12 @@ All analysis reports are located in: `test-results-files/analysis/`
 ### Performance Visualizations
 
 **Graphs and Figures:**
-- [Performance Curves](https://raw.githubusercontent.com/Supermagnum/gr-sleipnir/main/test-results-files/analysis/performance_curves.png) - FER vs SNR plots for 4FSK and 8FSK across all channel models
-- [Publication-Ready FER vs SNR (PNG)](https://raw.githubusercontent.com/Supermagnum/gr-sleipnir/main/test-results-files/analysis/publication_fer_vs_snr.png) - High-resolution performance plot suitable for presentations
-- [Publication-Ready FER vs SNR (PDF)](https://raw.githubusercontent.com/Supermagnum/gr-sleipnir/main/test-results-files/analysis/publication_fer_vs_snr.pdf) - Vector format for academic publications
+- [Performance Curves](https://raw.githubusercontent.com/Supermagnum/gr-bifrost/main/test-results-files/analysis/performance_curves.png) - FER vs SNR plots for 4FSK and 8FSK across all channel models
+- [Publication-Ready FER vs SNR (PNG)](https://raw.githubusercontent.com/Supermagnum/gr-bifrost/main/test-results-files/analysis/publication_fer_vs_snr.png) - High-resolution performance plot suitable for presentations
+- [Publication-Ready FER vs SNR (PDF)](https://raw.githubusercontent.com/Supermagnum/gr-bifrost/main/test-results-files/analysis/publication_fer_vs_snr.pdf) - Vector format for academic publications
 
 **Quick Preview:**
-![Performance Curves](https://raw.githubusercontent.com/Supermagnum/gr-sleipnir/main/test-results-files/analysis/performance_curves.png)
+![Performance Curves](https://raw.githubusercontent.com/Supermagnum/gr-bifrost/main/test-results-files/analysis/performance_curves.png)
 
 See `test-results-files/analysis/ANALYSIS_SUMMARY.md` for complete overview of all analysis reports.
 

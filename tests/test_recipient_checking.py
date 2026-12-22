@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from python.sleipnir_superframe_parser import make_sleipnir_superframe_parser
+from python.bifrost_superframe_parser import make_bifrost_superframe_parser
 import pmt
 
 
@@ -23,7 +23,7 @@ def test_recipient_checking():
     
     # Test 1: Message addressed to this station
     print("\nTest 1: Message addressed to this station")
-    parser1 = make_sleipnir_superframe_parser(
+    parser1 = make_bifrost_superframe_parser(
         local_callsign="N0CALL",
         require_signatures=False
     )
@@ -53,7 +53,7 @@ def test_recipient_checking():
     
     # Test 2: Message not addressed to this station
     print("\nTest 2: Message not addressed to this station")
-    parser2 = make_sleipnir_superframe_parser(
+    parser2 = make_bifrost_superframe_parser(
         local_callsign="N0CALL",
         require_signatures=False
     )
@@ -77,7 +77,7 @@ def test_recipient_checking():
     
     # Test 3: Broadcast message (empty recipients)
     print("\nTest 3: Broadcast message (empty recipients)")
-    parser3 = make_sleipnir_superframe_parser(
+    parser3 = make_bifrost_superframe_parser(
         local_callsign="N0CALL",
         require_signatures=False
     )
@@ -90,7 +90,7 @@ def test_recipient_checking():
     
     # Test 4: Multi-recipient with this station included
     print("\nTest 4: Multi-recipient with this station included")
-    parser4 = make_sleipnir_superframe_parser(
+    parser4 = make_bifrost_superframe_parser(
         local_callsign="N0CALL",
         require_signatures=False
     )

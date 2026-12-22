@@ -1,4 +1,4 @@
-# Comprehensive Test Configuration for gr-sleipnir
+# Comprehensive Test Configuration for gr-bifrost
 # Tests all operating modes and channel conditions
 
 test_parameters:

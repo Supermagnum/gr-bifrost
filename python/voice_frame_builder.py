@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Voice Frame Builder for gr-sleipnir
+Voice Frame Builder for gr-bifrost
 
 Builds voice frame payloads (384 bits) from Opus audio and metadata.
 Handles Opus encoding and frame segmentation.
@@ -16,7 +16,7 @@ except ImportError:
 
 class VoiceFrameBuilder:
     """
-    Builds voice frame payloads for gr-sleipnir superframe.
+    Builds voice frame payloads for gr-bifrost superframe.
 
     Each voice frame contains:
     - Opus voice: 320 bits (40 bytes)

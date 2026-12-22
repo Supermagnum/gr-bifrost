@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Diagnostic script to check why gr-sleipnir blocks don't appear in GRC.
+Diagnostic script to check why gr-bifrost blocks don't appear in GRC.
 
 This script checks:
 1. Block YAML files are installed
@@ -26,20 +26,20 @@ def check_block_files():
         '/usr/local/share/gnuradio/grc/blocks',
     ]
     
-    sleipnir_blocks = []
+    bifrost_blocks = []
     for path in block_paths:
         if os.path.exists(path):
             for file in os.listdir(path):
-                if 'sleipnir' in file.lower() and file.endswith('.block.yml'):
+                if 'bifrost' in file.lower() and file.endswith('.block.yml'):
                     full_path = os.path.join(path, file)
-                    sleipnir_blocks.append((path, file, full_path))
+                    bifrost_blocks.append((path, file, full_path))
                     print(f"  Found: {full_path}")
     
-    if not sleipnir_blocks:
-        print("  ERROR: No sleipnir block files found!")
+    if not bifrost_blocks:
+        print("  ERROR: No bifrost block files found!")
         return False
     
-    print(f"\n  Found {len(sleipnir_blocks)} sleipnir block file(s)")
+    print(f"\n  Found {len(bifrost_blocks)} bifrost block file(s)")
     return True
 
 def check_block_yaml_format():
@@ -60,7 +60,7 @@ def check_block_yaml_format():
             continue
         
         for file in os.listdir(path):
-            if 'sleipnir' in file.lower() and file.endswith('.block.yml'):
+            if 'bifrost' in file.lower() and file.endswith('.block.yml'):
                 full_path = os.path.join(path, file)
                 try:
                     with open(full_path, 'r') as f:
@@ -93,19 +93,19 @@ def check_block_yaml_format():
     return all_valid
 
 def check_module_import():
-    """Check if sleipnir module can be imported."""
+    """Check if bifrost module can be imported."""
     print("\n" + "=" * 60)
     print("Checking Module Import")
     print("=" * 60)
     
     try:
-        from gnuradio import sleipnir
+        from gnuradio import bifrost
         print("  OK: Module imported successfully")
         
         # Check for factory functions
-        required_funcs = ['make_sleipnir_tx_hier', 'make_sleipnir_rx_hier']
+        required_funcs = ['make_bifrost_tx_hier', 'make_bifrost_rx_hier']
         for func_name in required_funcs:
-            if hasattr(sleipnir, func_name):
+            if hasattr(bifrost, func_name):
                 print(f"  OK: {func_name} found")
             else:
                 print(f"  ERROR: {func_name} not found")
@@ -113,7 +113,7 @@ def check_module_import():
         
         return True
     except ImportError as e:
-        print(f"  ERROR: Cannot import sleipnir module: {e}")
+        print(f"  ERROR: Cannot import bifrost module: {e}")
         return False
 
 def check_grc_block_discovery():
@@ -134,11 +134,11 @@ def check_grc_block_discovery():
             print(f"  Block search paths:")
             for path in platform.block_paths:
                 exists = os.path.exists(path)
-                sleipnir_count = 0
+                bifrost_count = 0
                 if exists:
-                    sleipnir_count = len([f for f in os.listdir(path) 
-                                         if 'sleipnir' in f.lower() and f.endswith('.block.yml')])
-                print(f"    {path} (exists: {exists}, sleipnir blocks: {sleipnir_count})")
+                    bifrost_count = len([f for f in os.listdir(path) 
+                                         if 'bifrost' in f.lower() and f.endswith('.block.yml')])
+                print(f"    {path} (exists: {exists}, bifrost blocks: {bifrost_count})")
         except Exception as e:
             print(f"  WARNING: Could not get GRC platform: {e}")
             print(f"  This is normal if GRC is not fully initialized")
@@ -151,7 +151,7 @@ def check_grc_block_discovery():
 
 def main():
     """Run all diagnostic checks."""
-    print("gr-sleipnir GRC Block Diagnostic")
+    print("gr-bifrost GRC Block Diagnostic")
     print("=" * 60)
     print()
     
@@ -179,7 +179,7 @@ def main():
         print("    2. Clear GRC cache (if it exists)")
         print("    3. Check GRC preferences for block paths")
         print("    4. Try installing blocks to system directory:")
-        print("       sudo cp ~/.gnuradio/grc/blocks/sleipnir_*.block.yml /usr/share/gnuradio/grc/blocks/")
+        print("       sudo cp ~/.gnuradio/grc/blocks/bifrost_*.block.yml /usr/share/gnuradio/grc/blocks/")
     else:
         print("\n  Some checks failed. Please review the errors above.")
     

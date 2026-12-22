@@ -1,15 +1,15 @@
-# gr-sleipnir Testing Guide
+# gr-bifrost Testing Guide
 
 ## Overview
 
-The gr-sleipnir test suite focuses on **functional unit tests** that verify actual code behavior. These tests are designed to catch "plausible but broken" code that looks correct but doesn't actually work.
+The gr-bifrost test suite focuses on **functional unit tests** that verify actual code behavior. These tests are designed to catch "plausible but broken" code that looks correct but doesn't actually work.
 
 ## Quick Start
 
 ### Run All Functional Tests
 
 ```bash
-cd /home/haaken/github-projects/gr-sleipnir
+cd /home/haaken/github-projects/gr-bifrost
 ./tests/run_all_functionality_tests.sh
 ```
 
@@ -127,7 +127,7 @@ The following long-running tests were removed because they:
 - Couldn't catch "plausible but broken" code
 
 Removed files:
-- `test_sleipnir.py` - Long-running SNR test suite
+- `test_bifrost.py` - Long-running SNR test suite
 - `test_comprehensive.py` - Comprehensive test suite
 - `generate_fer_comparison_samples.py` - FER sample generation
 
@@ -152,7 +152,7 @@ This script exits with code 0 if all tests pass, or non-zero if any test fails.
 Install Python test dependencies in a virtual environment:
 
 ```bash
-cd /path/to/gr-sleipnir
+cd /path/to/gr-bifrost
 python3 -m venv .venv
 source .venv/bin/activate
 pip3 install pytest numpy cryptography
@@ -171,7 +171,7 @@ Ensure LDPC matrix files exist:
 If packages are missing, activate the project venv (see **Test Requirements** above) or create one:
 
 ```bash
-cd /path/to/gr-sleipnir
+cd /path/to/gr-bifrost
 python3 -m venv .venv
 source .venv/bin/activate
 pip3 install pytest numpy cryptography

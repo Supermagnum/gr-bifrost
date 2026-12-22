@@ -1,43 +1,43 @@
-# gr-sleipnir Example Flowgraphs
+# gr-bifrost Example Flowgraphs
 
-This directory contains example GNU Radio Companion (GRC) flowgraphs demonstrating various usage scenarios for gr-sleipnir.
+This directory contains example GNU Radio Companion (GRC) flowgraphs demonstrating various usage scenarios for gr-bifrost.
 
 ## Basic Examples
 
-### sleipnir_tx_basic.grc
+### bifrost_tx_basic.grc
 Basic transmitter example with audio file input.
 
 **Features:**
 - Audio file input (WAV format)
-- Basic TX chain using `sleipnir_tx_hier`
+- Basic TX chain using `bifrost_tx_hier`
 - IQ file output
 - No encryption or signing
 
 **Usage:**
 1. Place a WAV file named `input.wav` in the examples directory
-2. Open `sleipnir_tx_basic.grc` in GNU Radio Companion
+2. Open `bifrost_tx_basic.grc` in GNU Radio Companion
 3. Run the flowgraph
 4. Output will be saved to `tx_output.iq`
 
-### sleipnir_rx_basic.grc
+### bifrost_rx_basic.grc
 Basic receiver example with IQ file input.
 
 **Features:**
 - IQ file input
-- Basic RX chain using `sleipnir_rx_hier`
+- Basic RX chain using `bifrost_rx_hier`
 - Audio file output (WAV format)
 - No signature verification
 
 **Usage:**
-1. Generate an IQ file using `sleipnir_tx_basic.grc`
+1. Generate an IQ file using `bifrost_tx_basic.grc`
 2. Rename it to `rx_input.iq`
-3. Open `sleipnir_rx_basic.grc` in GNU Radio Companion
+3. Open `bifrost_rx_basic.grc` in GNU Radio Companion
 4. Run the flowgraph
 5. Decoded audio will be saved to `output.wav`
 
 ## Cryptographic Examples
 
-### sleipnir_tx_encrypted.grc
+### bifrost_tx_encrypted.grc
 Transmitter with encryption and signing enabled.
 
 **Features:**
@@ -59,7 +59,7 @@ Transmitter with encryption and signing enabled.
 2. Set recipient callsign in the `recipient` variable
 3. Run the flowgraph
 
-### sleipnir_rx_verified.grc
+### bifrost_rx_verified.grc
 Receiver with signature verification and decryption.
 
 **Features:**
@@ -84,7 +84,7 @@ Receiver with signature verification and decryption.
 
 ## PTT Control Examples
 
-### sleipnir_tx_ptt.grc
+### bifrost_tx_ptt.grc
 Transmitter with GPIO PTT control.
 
 **Features:**
@@ -106,7 +106,7 @@ Transmitter with GPIO PTT control.
 
 ## ZMQ Integration Examples
 
-### sleipnir_rx_zmq.grc
+### bifrost_rx_zmq.grc
 Receiver with ZMQ status and audio output.
 
 **Features:**
@@ -157,7 +157,7 @@ The following examples are legacy flowgraphs that demonstrate the underlying com
 - `tx_8fsk_opus.grc` - 8FSK transmitter (legacy)
 - `rx_8fsk_opus.grc` - 8FSK receiver (legacy)
 
-These use the basic GNU Radio blocks directly and do not use the sleipnir hierarchical blocks.
+These use the basic GNU Radio blocks directly and do not use the bifrost hierarchical blocks.
 
 ## Configuration
 
@@ -173,8 +173,8 @@ All examples use variables that can be adjusted:
 ## Troubleshooting
 
 **Issue: Module not found**
-- Ensure gr-sleipnir is installed: `sudo make -C build install`
-- Check Python path includes gr-sleipnir modules
+- Ensure gr-bifrost is installed: `sudo make -C build install`
+- Check Python path includes gr-bifrost modules
 
 **Issue: Key file not found**
 - Verify key file paths are correct

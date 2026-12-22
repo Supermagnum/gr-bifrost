@@ -1,4 +1,6 @@
-# gr-sleipnir
+# gr-bifrost
+
+formerly gr-sleipnir; renamed because the mode uses coherent QPSK, not 8 states.
 
 ## Table of Contents
 
@@ -41,9 +43,9 @@
 
 ### GNU Radio 4.0 (repository root)
 
-This repository is the **CMake-based GR4 module** (**gr-sleipnir4**): header-only GR4 blocks, tests, and Python helpers built against **GNU Radio 4.0 RC2 or later** (typical prefix `/opt/gnuradio4-gcc`). It is independent of GR3-era GNU Radio installs on the machine: configure with `cmake -S .`, link against **gnuradio4** and **`gnuradio4::gr-opus`** (**required** for the PDU types used by the unit tests); **OpenSSL**, **gr-linux-crypto**, and **gr-nacl** are **optional** for signing/MAC-oriented features.
+This repository is the **CMake-based GR4 module** (**gr-bifrost4**): header-only GR4 blocks, tests, and Python helpers built against **GNU Radio 4.0 RC2 or later** (typical prefix `/opt/gnuradio4-gcc`). It is independent of GR3-era GNU Radio installs on the machine: configure with `cmake -S .`, link against **gnuradio4** and **`gnuradio4::gr-opus`** (**required** for the PDU types used by the unit tests); **OpenSSL**, **gr-linux-crypto**, and **gr-nacl** are **optional** for signing/MAC-oriented features.
 
-The module uses GR4's **unified scheduler** (**stream vs. message starvation** addressed compared to classical GR3 scheduling). **`test/`** holds **Boost.UT** C++ tests; **`python/sleipnir/`** exposes helpers mirroring the PDU layout (**`SuperframeAssembler.py`** / **`SuperframeParser.py`**, tooling and offline scripts).
+The module uses GR4's **unified scheduler** (**stream vs. message starvation** addressed compared to classical GR3 scheduling). **`test/`** holds **Boost.UT** C++ tests; **`python/bifrost/`** exposes helpers mirroring the PDU layout (**`SuperframeAssembler.py`** / **`SuperframeParser.py`**, tooling and offline scripts).
 
 **Example build:**
 
@@ -69,7 +71,7 @@ Module license: **GPLv3**.
 - **Audio I/O.** `WavAudioSource` / `WavAudioSink` read and write 48 kHz mono WAV files. When ALSA is found at configure time, `AlsaAudioSource` / `AlsaAudioSink` capture and play a soundcard device.
 - **Sync and loss recovery.** GR4 RX correlates the sync word, realigns after repeated losses, rejects frames that fail CRC-16 or LDPC, and fills lost voice slots with Opus PLC.
 - **Optional signing.** With OpenSSL, TX can prepend a 64-byte ECDSA auth frame. RX verifies it when `require_signatures=true`.
-- **Text messaging (GR4):** `TextMessageAssembler` / `TextMessageParser`, superframe TEXT trailer, M17 KISS bridge (`python/sleipnir/kiss_bridge.py`).
+- **Text messaging (GR4):** `TextMessageAssembler` / `TextMessageParser`, superframe TEXT trailer, M17 KISS bridge (`python/bifrost/kiss_bridge.py`).
 - **ITU results:** coded 3-seed sweep in `tests/itu_vhf_results/coded_3seed/`.
 
 ---
@@ -109,17 +111,14 @@ By using this software, you acknowledge that you have read, understood, and agre
 
 ## About the Name
 
-Sleipnir is the eight-legged horse of Odin, the Allfather in Norse mythology. According to the Prose Edda, Sleipnir was the finest of all horses, capable of traveling between the worlds of the gods, giants, and the dead. The name reflects the project's history and goals:
+Bifröst is the rainbow bridge in Norse mythology that connects the worlds. The ASCII name used in code, paths and block identifiers is `bifrost`. formerly gr-sleipnir; renamed because the mode uses coherent QPSK, not 8 states.
 
-- **Eight legs**: From the earlier 8-carrier QPSK design. The current path is one QPSK stream. See [Historical modulation notes](#historical-modulation-notes).
-- **Speed and reliability**: Sleipnir's legendary speed and ability to traverse difficult terrain mirrors the system's goal of providing fast, reliable digital voice communication
-- **Connection between worlds**: Just as Sleipnir bridged the realms of Norse cosmology, this system bridges the gap between traditional ham radio and modern digital communication technology
-
-The name embodies the project's ambition to be a superior mode of digital voice communication for amateur radio, carrying messages reliably across the airwaves.
+- **One coherent QPSK stream**: The live mode carries two bits on each Gray-coded QPSK symbol. See [Historical modulation notes](#historical-modulation-notes).
+- **Connection between worlds**: The bridge image matches a radio mode that carries speech across the air interface.
 
 ## Overview
 
-gr-sleipnir is an experimental digital voice communication system for ham radio. The current path uses one QPSK symbol stream, 48 kHz Opus, 48-byte CRC-16 version 2 frames, and soft-decision LDPC. The system is designed to fit within standard NFM channel spacing while providing improved audio quality over older codec2-based systems.
+gr-bifrost is an experimental digital voice communication system for ham radio. The current path uses one QPSK symbol stream, 48 kHz Opus, 48-byte CRC-16 version 2 frames, and soft-decision LDPC. The system is designed to fit within standard NFM channel spacing while providing improved audio quality over older codec2-based systems.
 
 ## Key Features
 
@@ -161,7 +160,7 @@ The system consists of two main components:
 
 The GNU Radio 4 TX block emits an LDPC-coded superframe PDU. The Python ITU harness maps those coded bytes to one QPSK symbol stream, applies the channel, and feeds QPSK LLRs back to soft LDPC decode. GR4 RX accepts those LLRs, or already decoded frame bytes.
 
-**Transmitter** (`SleipnirTxHier`):
+**Transmitter** (`BifrostTxHier`):
 - 48 kHz audio, from a WAV file or an ALSA capture device
 - Opus encoder (40 ms, 7800 bit/s CBR, 39 stored bytes)
 - Superframe assembly of 48-byte voice/sync frames with CRC-16 version 2
@@ -174,7 +173,7 @@ The GNU Radio 4 TX block emits an LDPC-coded superframe PDU. The Python ITU harn
 - Carrier offset and gain recovery from the known sync word
 - QPSK LLRs
 
-**Receiver** (`SleipnirRxHier`):
+**Receiver** (`BifrostRxHier`):
 - QPSK LLRs on the production path
 - Soft LDPC decode when LDPC is enabled
 - Sync-word correlation and realignment after repeated losses
@@ -256,7 +255,7 @@ The following material is historical. It is not the current TX/RX or ITU path.
 
 **4FSK and 8FSK.** An earlier GNU Radio 3 campaign tested 4FSK and 8FSK with WarpQ scoring. Reported Phase 3 figures included 4FSK waterfall SNR -1 dB, 8FSK waterfall SNR 0 to +1 dB, 4FSK FER floor 6.45 percent, 8FSK FER floor 6.92 percent, and a recommendation to use 8FSK as the primary mode with 4FSK as a weak-signal fallback. Those files lived under `test-results-files/`, which is not in this repository layout. Treat those numbers as context only.
 
-**Eight-carrier QPSK.** The project name refers to eight legs. An earlier design described 8 parallel QPSK carriers at 900 baud per carrier, 1300 Hz spacing, RRC pulse shaping, and diversity combining. The GNU Radio 4 headers in this tree contain no 8-carrier modulator. `python/sleipnir/qpsk_8carrier_tx.py` still documents 8 carriers, and its `work` method sends every symbol through a single QPSK chain. Current results use one QPSK stream.
+**Eight-carrier QPSK.** The project name refers to eight legs. An earlier design described 8 parallel QPSK carriers at 900 baud per carrier, 1300 Hz spacing, RRC pulse shaping, and diversity combining. The GNU Radio 4 headers in this tree contain no 8-carrier modulator. `python/bifrost/qpsk_8carrier_tx.py` still documents 8 carriers, and its `work` method sends every symbol through a single QPSK chain. Current results use one QPSK stream.
 
 ## Requirements
 
@@ -274,7 +273,7 @@ Optional feature packages (enable when their CMake configs are on **`CMAKE_PREFI
 
 ### Boost.UT (tests)
 
-With **`GR_SLEIPNIR4_BUILD_TESTS=ON`** (default), CMake **FetchContent** pulls **Boost.UT** on first configure. You need working Git/HTTPS access from the build machine, or an offline mirror strategy.
+With **`GR_BIFROST4_BUILD_TESTS=ON`** (default), CMake **FetchContent** pulls **Boost.UT** on first configure. You need working Git/HTTPS access from the build machine, or an offline mirror strategy.
 
 ### Python (optional scripts)
 
@@ -319,7 +318,7 @@ Use a different **`--prefix`** or **DESTDIR** if you are packaging.
 
 **`gnuradio4-gr-opus` not found**
 
-- The project still configures; unit tests link the in-tree **`gnuradio4::gr-sleipnir`** target. Add gr-opus’s prefix to **`CMAKE_PREFIX_PATH`** when you want **`find_package(gnuradio4-gr-opus)`** to succeed.
+- The project still configures; unit tests link the in-tree **`gnuradio4::gr-bifrost`** target. Add gr-opus’s prefix to **`CMAKE_PREFIX_PATH`** when you want **`find_package(gnuradio4-gr-opus)`** to succeed.
 
 **Boost.UT download fails**
 
@@ -329,9 +328,9 @@ Use a different **`--prefix`** or **DESTDIR** if you are packaging.
 
 ### C++ blocks (GNU Radio 4)
 
-Include **`include/gnuradio-4.0/sleipnir.hpp`** (or individual headers under **`include/gnuradio-4.0/sleipnir/`**) in your application. Link **`gnuradio4::gr-sleipnir`** after **`find_package(gr-sleipnir4)`** once the package is installed, or add the **`include/`** tree and link **`gnuradio4::gnuradio-core`** / **`gnuradio4::gnuradio-blocklib-core`** as the **CMakeLists.txt** does for tests.
+Include **`include/gnuradio-4.0/bifrost.hpp`** (or individual headers under **`include/gnuradio-4.0/bifrost/`**) in your application. Link **`gnuradio4::gr-bifrost`** after **`find_package(gr-bifrost4)`** once the package is installed, or add the **`include/`** tree and link **`gnuradio4::gnuradio-core`** / **`gnuradio4::gnuradio-blocklib-core`** as the **CMakeLists.txt** does for tests.
 
-**`test/qa_*.cpp`** shows how **SuperframeAssembler**, **SuperframeParser**, **TextMessageAssembler**, **TextMessageParser**, **SleipnirTxHier**, and **SleipnirRxHier** are driven from Boost.UT.
+**`test/qa_*.cpp`** shows how **SuperframeAssembler**, **SuperframeParser**, **TextMessageAssembler**, **TextMessageParser**, **BifrostTxHier**, and **BifrostRxHier** are driven from Boost.UT.
 
 #### Text messaging (TX)
 
@@ -350,22 +349,22 @@ Settings on **`TextMessageAssembler`**: `src_callsign`, `enable_signing`, `enabl
 
 #### M17 KISS / LinHT
 
-**`python/sleipnir/kiss_bridge.SleipnirKissBridge`** converts sleipnir TEXT frames to/from M17 full-packet KISS (port 1). **`contact_store.ContactStore`** resolves callsigns and public keys via gr-linux-crypto when available.
+**`python/bifrost/kiss_bridge.BifrostKissBridge`** converts bifrost TEXT frames to/from M17 full-packet KISS (port 1). **`contact_store.ContactStore`** resolves callsigns and public keys via gr-linux-crypto when available.
 
 ### Audio I/O
 
-`WavAudioSource` and `WavAudioSink` use a `file_path` of a mono 16-bit WAV at 48 kHz. `AlsaAudioSource` and `AlsaAudioSink` use an ALSA `device` name and are built only when ALSA is found. Both emit or accept float32 samples for `SleipnirTxHier` and `SleipnirRxHier`.
+`WavAudioSource` and `WavAudioSink` use a `file_path` of a mono 16-bit WAV at 48 kHz. `AlsaAudioSource` and `AlsaAudioSink` use an ALSA `device` name and are built only when ALSA is found. Both emit or accept float32 samples for `BifrostTxHier` and `BifrostRxHier`.
 
 ### Python helpers
 
-**`python/sleipnir/`** implements offline analogues of the PDU path (**`superframe_assembler.py`**, **`superframe_parser.py`**, **`text_message_assembler.py`**, **`text_message_parser.py`**, plus thin **`SuperframeAssembler.py`** / **`TextMessageAssembler.py`** shims). See **`python/README_SUPERFRAME.md`**. Add the repository **`python/`** directory to **`PYTHONPATH`** when running scripts.
+**`python/bifrost/`** implements offline analogues of the PDU path (**`superframe_assembler.py`**, **`superframe_parser.py`**, **`text_message_assembler.py`**, **`text_message_parser.py`**, plus thin **`SuperframeAssembler.py`** / **`TextMessageAssembler.py`** shims). See **`python/README_SUPERFRAME.md`**. Add the repository **`python/`** directory to **`PYTHONPATH`** when running scripts.
 
 Example (offline):
 
 ```python
-from sleipnir.text_message_assembler import TextMessageAssembler
-from sleipnir.text_message_parser import TextMessageParser
-from sleipnir.superframe_assembler import SuperframeAssembler
+from bifrost.text_message_assembler import TextMessageAssembler
+from bifrost.text_message_parser import TextMessageParser
+from bifrost.superframe_assembler import SuperframeAssembler
 
 asm = TextMessageAssembler(src_callsign="N0CALL")
 parser = TextMessageParser(local_callsign="K1ABC")
@@ -376,7 +375,7 @@ text_concat = b"".join(frames)
 superframe = sf.assemble(opus_pdu_bytes, text_frames_concat=text_concat)
 
 # RX side: extract text frames from superframe, feed parser
-from sleipnir.superframe_parser import SuperframeParser
+from bifrost.superframe_parser import SuperframeParser
 opus, stats, text_frames = SuperframeParser(local_callsign="K1ABC").parse(superframe)
 for fr in text_frames:
     msg = parser.feed_frame(fr)
@@ -393,26 +392,26 @@ for fr in text_frames:
 GNU Radio 4 module layout at the repository root:
 
 ```
-gr-sleipnir/
-├── CMakeLists.txt                 # gr-sleipnir4 CMake project (interface library + install rules)
+gr-bifrost/
+├── CMakeLists.txt                 # gr-bifrost4 CMake project (interface library + install rules)
 ├── cmake/
-│   ├── gr-sleipnir4-config.cmake.in
-│   └── gnuradio4-gr-sleipnir.pc.in
+│   ├── gr-bifrost4-config.cmake.in
+│   └── gnuradio4-gr-bifrost.pc.in
 ├── include/
 │   └── gnuradio-4.0/
-│       ├── sleipnir.hpp                    # Convenience umbrella header
-│       └── sleipnir/
+│       ├── bifrost.hpp                    # Convenience umbrella header
+│       └── bifrost/
 │           ├── SuperframeAssembler.hpp
 │           ├── SuperframeParser.hpp
 │           ├── TextMessageAssembler.hpp
 │           ├── TextMessageParser.hpp
-│           ├── SleipnirTxHier.hpp
-│           ├── SleipnirRxHier.hpp
+│           ├── BifrostTxHier.hpp
+│           ├── BifrostRxHier.hpp
 │           ├── LdpcEncoder.hpp
 │           ├── LdpcDecoder.hpp
 │           ├── AudioIo.hpp
 │           └── detail/
-│               ├── SleipnirFrameFormat.hpp
+│               ├── BifrostFrameFormat.hpp
 │               ├── TextFrameFormat.hpp
 │               ├── OpusVoiceCodec.hpp
 │               ├── FrameSync.hpp
@@ -420,7 +419,7 @@ gr-sleipnir/
 │               ├── LdpcCodec.hpp
 │               └── LdpcSuperframe.hpp
 ├── python/
-│   └── sleipnir/                  # PDU + text helpers (offline / tooling)
+│   └── bifrost/                  # PDU + text helpers (offline / tooling)
 ├── test/
 │   ├── CMakeLists.txt
 │   ├── qa_SuperframeAssembler.cpp
@@ -428,8 +427,8 @@ gr-sleipnir/
 │   ├── qa_TextMessageAssembler.cpp
 │   ├── qa_TextMessageParser.cpp
 │   ├── qa_KissBridge.py
-│   ├── qa_SleipnirTxHier.cpp
-│   ├── qa_SleipnirRxHier.cpp
+│   ├── qa_BifrostTxHier.cpp
+│   ├── qa_BifrostRxHier.cpp
 │   ├── qa_SuperframeSigning.cpp
 │   ├── qa_AudioIo.cpp
 │   ├── qa_LdpcCrc.cpp
@@ -448,9 +447,9 @@ Note: External **gr-opus** (GNU Radio 4 build): https://github.com/Supermagnum/g
 
 ### Supported: GNU Radio 4 module
 
-- **`include/gnuradio-4.0/sleipnir/`** — block declarations (**SuperframeAssembler**, **SuperframeParser**, **TextMessageAssembler**, **TextMessageParser**, **LdpcEncoder**, **LdpcDecoder**, **SleipnirTxHier**, **SleipnirRxHier**, **AudioIo**).
+- **`include/gnuradio-4.0/bifrost/`** — block declarations (**SuperframeAssembler**, **SuperframeParser**, **TextMessageAssembler**, **TextMessageParser**, **LdpcEncoder**, **LdpcDecoder**, **BifrostTxHier**, **BifrostRxHier**, **AudioIo**).
 - **`test/qa_*.cpp`** — runnable examples executed by **`ctest`**.
-- **`cmake/gr-sleipnir4-config.cmake.in`** — CMake package template installed with **`cmake --install`**.
+- **`cmake/gr-bifrost4-config.cmake.in`** — CMake package template installed with **`cmake --install`**.
 - **Python PDU helpers:** [python/README_SUPERFRAME.md](python/README_SUPERFRAME.md), [python/README_TX_MODULE.md](python/README_TX_MODULE.md), [python/README_RX_MODULE.md](python/README_RX_MODULE.md).
 
 ### Historical: GNU Radio 3 era
@@ -475,7 +474,7 @@ After a successful configure/build:
 ctest --test-dir build --output-on-failure
 ```
 
-This executes **`qa_SuperframeAssembler`**, **`qa_SuperframeParser`**, **`qa_SuperframeSigning`**, **`qa_TextMessageAssembler`**, **`qa_TextMessageParser`**, **`qa_KissBridge`** (pytest), **`qa_SleipnirTxHier`**, **`qa_SleipnirRxHier`**, **`qa_AudioIo`**, **`qa_LdpcCrc`**, and **`qa_SignedNewFormat`**. Disable them with **`cmake -D GR_SLEIPNIR4_BUILD_TESTS=OFF`** if you intentionally skip Boost.UT (**FetchContent**).
+This executes **`qa_SuperframeAssembler`**, **`qa_SuperframeParser`**, **`qa_SuperframeSigning`**, **`qa_TextMessageAssembler`**, **`qa_TextMessageParser`**, **`qa_KissBridge`** (pytest), **`qa_BifrostTxHier`**, **`qa_BifrostRxHier`**, **`qa_AudioIo`**, **`qa_LdpcCrc`**, and **`qa_SignedNewFormat`**. Disable them with **`cmake -D GR_BIFROST4_BUILD_TESTS=OFF`** if you intentionally skip Boost.UT (**FetchContent**).
 
 ### Legacy Python suites
 
@@ -566,17 +565,17 @@ Higher requested SNR means less added noise and, in general, lower FER. A high r
 
 One **frame** in this measurement is one 48-byte slice of the recovered superframe. The ITU chain sets `sync_frame_interval=1`, so each superframe is a 48-byte sync frame plus 24 voice frames (`tests/test_itu_vhf_channel.py:97`, `:531`). For the current 9.6 s clip the parser counts 275 frames (11 superframes times 25).
 
-FER comes from the Python `SuperframeParser` after optional LDPC decode (`python/sleipnir/superframe_parser.py:44-46`, `:90-108`):
+FER comes from the Python `SuperframeParser` after optional LDPC decode (`python/bifrost/superframe_parser.py:44-46`, `:90-108`):
 
 - A sync frame (pattern `0xDEADBEEFCAFEBABE`) with a valid CRC increments `total_frames_received` and is not an error.
 - Any other 48-byte frame increments `total_frames_received`. The frame is lost if CRC-16 fails, the type byte is not voice `0x00`, or an optional payload compare does not match.
-- LDPC decode failure is presented as an invalid frame by `decode_superframe_llrs` (`python/sleipnir/superframe_ldpc.py:115-117`).
+- LDPC decode failure is presented as an invalid frame by `decode_superframe_llrs` (`python/bifrost/superframe_ldpc.py:115-117`).
 - FER is `frame_error_count / total_frames_received`.
-- If the recovered PDU length is not a multiple of 48, the Python parser returns without counting those bytes (`python/sleipnir/superframe_parser.py:65-76`).
+- If the recovered PDU length is not a multiple of 48, the Python parser returns without counting those bytes (`python/bifrost/superframe_parser.py:65-76`).
 
 FER of 0 means every counted frame was either a recognised sync frame or a voice frame whose CRC and type byte survived. FER of 0.0036 is one error in 275 frames.
 
-The C++ `SuperframeParser` uses a related but different rule: it can accept a sync word within Hamming distance 6, can realign after losses, and with `require_signatures=true` it rejects unsigned or badly signed traffic (`include/gnuradio-4.0/sleipnir/SuperframeParser.hpp:53`, `:185-239`; `include/gnuradio-4.0/sleipnir/detail/FrameSync.hpp:16-17`). Those C++ counters are not the FER in the ITU tables.
+The C++ `SuperframeParser` uses a related but different rule: it can accept a sync word within Hamming distance 6, can realign after losses, and with `require_signatures=true` it rejects unsigned or badly signed traffic (`include/gnuradio-4.0/bifrost/SuperframeParser.hpp:53`, `:185-239`; `include/gnuradio-4.0/bifrost/detail/FrameSync.hpp:16-17`). Those C++ counters are not the FER in the ITU tables.
 
 #### BER before LDPC and BER after LDPC
 
@@ -622,7 +621,7 @@ Read the `rural_open` row at 15 dB with 0 Hz offset as follows: at a requested Q
 
 **QPSK.** Quadrature phase-shift keying carries two bits per complex symbol. The ITU test maps assembled or LDPC-coded bytes with `bytes_to_qpsk`: even bits set I to +1 or -1, odd bits set Q, then the pair is scaled by `1/sqrt(2)` (`tests/test_itu_vhf_channel.py:343-349`). Recovery for BER before LDPC is a hard slice (`tests/test_itu_vhf_channel.py:352-357`). Soft decode uses `qpsk_symbols_to_llrs`. There is one symbol stream.
 
-**LDPC.** Voice frames use `ldpc_matrices/ldpc_voice_576_384.alist` (n=576, k=384, rate 2/3). Signed auth uses `ldpc_auth_1536_512.alist` (n=1536, k=512, rate 1/3). RX converts equalised QPSK symbols to LLRs and runs soft-decision sum-product with max 20 iterations. GR4 `SleipnirTxHier` / `SleipnirRxHier` encode and decode the same matrices (`include/gnuradio-4.0/sleipnir/SleipnirTxHier.hpp:32-35`, `:122-123`; `include/gnuradio-4.0/sleipnir/SleipnirRxHier.hpp:53`, `:130-138`). `--no-ldpc` skips encode and decode.
+**LDPC.** Voice frames use `ldpc_matrices/ldpc_voice_576_384.alist` (n=576, k=384, rate 2/3). Signed auth uses `ldpc_auth_1536_512.alist` (n=1536, k=512, rate 1/3). RX converts equalised QPSK symbols to LLRs and runs soft-decision sum-product with max 20 iterations. GR4 `BifrostTxHier` / `BifrostRxHier` encode and decode the same matrices (`include/gnuradio-4.0/bifrost/BifrostTxHier.hpp:32-35`, `:122-123`; `include/gnuradio-4.0/bifrost/BifrostRxHier.hpp:53`, `:130-138`). `--no-ldpc` skips encode and decode.
 
 **Rayleigh fading.** Each delayed tap is multiplied by a complex Jakes fade with no line-of-sight term. Scenarios `urban_stationary`, `walking_city`, `vehicle_50kmh`, and `vehicle_120kmh` use this model.
 
@@ -630,15 +629,15 @@ Read the `rural_open` row at 15 dB with 0 Hz offset as follows: at a requested Q
 
 **Frequency offset.** A constant carrier error in hertz, applied after fading and before noise. Default offsets are 0, +/-100, +/-500, and +/-1000 Hz (`tests/test_itu_vhf_channel.py:98`). The receiver estimates offset from the known sync word over -1200 to +1200 Hz (`tests/test_itu_vhf_channel.py:388`).
 
-**Opus.** Both the ITU `LibOpus` wrapper and GR4 `OpusVoiceCodec.hpp` use 48 kHz mono, 40 ms frames (1920 samples), VOIP application, CBR, and 7800 bit/s (`tests/test_itu_vhf_channel.py:116`; `include/gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp:23-28`). Each 40-byte packet is stored as 39 bytes in the voice frame.
+**Opus.** Both the ITU `LibOpus` wrapper and GR4 `OpusVoiceCodec.hpp` use 48 kHz mono, 40 ms frames (1920 samples), VOIP application, CBR, and 7800 bit/s (`tests/test_itu_vhf_channel.py:116`; `include/gnuradio-4.0/bifrost/detail/OpusVoiceCodec.hpp:23-28`). Each 40-byte packet is stored as 39 bytes in the voice frame.
 
-**PLC.** Packet-loss concealment. If a voice slot is lost, the ITU decoder calls libopus with a null packet. GR4 `OpusVoiceDecoder::conceal` does the same (`include/gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp:185-197`).
+**PLC.** Packet-loss concealment. If a voice slot is lost, the ITU decoder calls libopus with a null packet. GR4 `OpusVoiceDecoder::conceal` does the same (`include/gnuradio-4.0/bifrost/detail/OpusVoiceCodec.hpp:185-197`).
 
-**Superframe.** A group of 24 Opus voice frames. Unsigned layout without a sync frame is 24 times 48 bytes. With a sync frame it is 25 times 48 bytes (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:33-37`). Optional 64-byte TEXT fragments can follow with a `TEXT` trailer. The ITU assembler uses `sync_frame_interval=1`.
+**Superframe.** A group of 24 Opus voice frames. Unsigned layout without a sync frame is 24 times 48 bytes. With a sync frame it is 25 times 48 bytes (`include/gnuradio-4.0/bifrost/SuperframeAssembler.hpp:33-37`). Optional 64-byte TEXT fragments can follow with a `TEXT` trailer. The ITU assembler uses `sync_frame_interval=1`.
 
-**Sync frame.** A 48-byte marker whose first eight bytes are `0xDEADBEEFCAFEBABE`, with format version 2 and CRC-16 (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:17-39`). GR4 `SuperframeAssembler` inserts it on `sync_frame_interval` boundaries when signing is off (default interval 5). `SleipnirTxHier` prepends a sync frame on every superframe when signing is off.
+**Sync frame.** A 48-byte marker whose first eight bytes are `0xDEADBEEFCAFEBABE`, with format version 2 and CRC-16 (`include/gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp:17-39`). GR4 `SuperframeAssembler` inserts it on `sync_frame_interval` boundaries when signing is off (default interval 5). `BifrostTxHier` prepends a sync frame on every superframe when signing is off.
 
-**Auth frame and signing.** With `enable_signing=true`, `SuperframeAssembler` and `SleipnirTxHier` prepend a 64-byte ECDSA frame (`r||s`) over the assembled 24 voice frames and omit the sync frame (`include/gnuradio-4.0/sleipnir/SuperframeAssembler.hpp:40-42`, `:112-117`; `include/gnuradio-4.0/sleipnir/SleipnirTxHier.hpp:115-119`). A signed superframe is 64 + 24*48 = 1216 bytes (`include/gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp:20`, `:30`). With `require_signatures=true`, `SuperframeParser` verifies that frame against `{callsign}.pem` under `public_key_store_path` and rejects a missing or invalid signature. The Python assembler and parser used by the ITU test raise if signing or signature checks are requested (`python/sleipnir/superframe_assembler.py:42-45`; `python/sleipnir/superframe_parser.py:48-50`). ITU FER therefore does not include signature failures.
+**Auth frame and signing.** With `enable_signing=true`, `SuperframeAssembler` and `BifrostTxHier` prepend a 64-byte ECDSA frame (`r||s`) over the assembled 24 voice frames and omit the sync frame (`include/gnuradio-4.0/bifrost/SuperframeAssembler.hpp:40-42`, `:112-117`; `include/gnuradio-4.0/bifrost/BifrostTxHier.hpp:115-119`). A signed superframe is 64 + 24*48 = 1216 bytes (`include/gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp:20`, `:30`). With `require_signatures=true`, `SuperframeParser` verifies that frame against `{callsign}.pem` under `public_key_store_path` and rejects a missing or invalid signature. The Python assembler and parser used by the ITU test raise if signing or signature checks are requested (`python/bifrost/superframe_assembler.py:42-45`; `python/bifrost/superframe_parser.py:48-50`). ITU FER therefore does not include signature failures.
 
 ### WarpQ tables (historical context)
 

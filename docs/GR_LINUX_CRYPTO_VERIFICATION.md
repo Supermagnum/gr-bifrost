@@ -1,6 +1,6 @@
 # gr-linux-crypto Verification Guide
 
-This guide helps verify that gr-linux-crypto is correctly installed and can be used by gr-sleipnir.
+This guide helps verify that gr-linux-crypto is correctly installed and can be used by gr-bifrost.
 
 ## Verification Steps
 
@@ -75,12 +75,12 @@ except AttributeError:
     print("ecdsa_sign_make not found")
 ```
 
-### 5. Verify in gr-sleipnir
+### 5. Verify in gr-bifrost
 
-Run the gr-sleipnir detection:
+Run the gr-bifrost detection:
 
 ```python
-cd /home/haaken/github-projects/gr-sleipnir
+cd /home/haaken/github-projects/gr-bifrost
 python3 -c "
 import sys
 sys.path.insert(0, '.')
@@ -147,7 +147,7 @@ if LINUX_CRYPTO_MODULE:
 
 ## Integration Status
 
-gr-sleipnir will automatically detect gr-linux-crypto if it's available. The integration code:
+gr-bifrost will automatically detect gr-linux-crypto if it's available. The integration code:
 
 1. **Tries multiple import methods** to find gr-linux-crypto
 2. **Logs success/failure** when importing
@@ -174,7 +174,7 @@ Warning: gr-linux-crypto not available. Using Python fallback.
 ## Next Steps
 
 Once verified:
-1. gr-sleipnir will automatically use gr-linux-crypto blocks when available
+1. gr-bifrost will automatically use gr-linux-crypto blocks when available
 2. Performance should improve (hardware acceleration if available)
 3. Check logs to confirm gr-linux-crypto is being used
 

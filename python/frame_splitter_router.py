@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Frame Splitter and Router for gr-sleipnir.
+Frame Splitter and Router for gr-bifrost.
 
 Splits concatenated superframe into individual frames and routes them
 to appropriate FEC encoders/decoders based on frame position:

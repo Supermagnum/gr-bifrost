@@ -1,6 +1,6 @@
 # Superframe Implementation Guide
 
-This guide explains how to implement and use the superframe transmission system for gr-sleipnir.
+This guide explains how to implement and use the superframe transmission system for gr-bifrost.
 
 ## Overview
 
@@ -175,7 +175,7 @@ opus_frame = opus_encoder.encode(audio_samples)  # 40 bytes
 from python.superframe_controller import SuperframeController
 
 controller = SuperframeController(
-    project_root="/path/to/gr-sleipnir",
+    project_root="/path/to/gr-bifrost",
     callsign="N0CALL",
     private_key_path="/path/to/key.pem",
     enable_auth=True,
@@ -225,7 +225,7 @@ Total overhead: ~15-30ms per frame (within 40ms budget)
 
 ```python
 controller = SuperframeController(
-    project_root="/path/to/gr-sleipnir",
+    project_root="/path/to/gr-bifrost",
     callsign="TEST",
     enable_auth=False,
     enable_mac=False

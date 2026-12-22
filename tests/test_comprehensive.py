@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Comprehensive Automated Test Suite for gr-sleipnir
+Comprehensive Automated Test Suite for gr-bifrost
 
 Tests all blocks and parameters across varying channel conditions.
 
@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 
 class ComprehensiveTestSuite:
-    """Comprehensive test suite for gr-sleipnir."""
+    """Comprehensive test suite for gr-bifrost."""
     
     def __init__(self, config_file: str):
         """
@@ -474,18 +474,18 @@ with open(output_file, 'w') as f:
             pass
         
         try:
-            from python.sleipnir_superframe_parser import sleipnir_superframe_parser
-            if hasattr(sleipnir_superframe_parser, '_instances'):
-                if len(sleipnir_superframe_parser._instances) > 10:
-                    sleipnir_superframe_parser._instances = sleipnir_superframe_parser._instances[-3:]
+            from python.bifrost_superframe_parser import bifrost_superframe_parser
+            if hasattr(bifrost_superframe_parser, '_instances'):
+                if len(bifrost_superframe_parser._instances) > 10:
+                    bifrost_superframe_parser._instances = bifrost_superframe_parser._instances[-3:]
         except:
             pass
         
         try:
-            from python.sleipnir_superframe_assembler import sleipnir_superframe_assembler
-            if hasattr(sleipnir_superframe_assembler, '_instances'):
-                if len(sleipnir_superframe_assembler._instances) > 10:
-                    sleipnir_superframe_assembler._instances = sleipnir_superframe_assembler._instances[-3:]
+            from python.bifrost_superframe_assembler import bifrost_superframe_assembler
+            if hasattr(bifrost_superframe_assembler, '_instances'):
+                if len(bifrost_superframe_assembler._instances) > 10:
+                    bifrost_superframe_assembler._instances = bifrost_superframe_assembler._instances[-3:]
         except:
             pass
     
@@ -762,8 +762,8 @@ with open(output_file, 'w') as f:
                 
                 safe_clear_instances('python.opus_frame_packetizer.opus_frame_packetizer')
                 safe_clear_instances('python.ldpc_decoder_to_pdu.ldpc_decoder_to_pdu')
-                safe_clear_instances('python.sleipnir_superframe_parser.sleipnir_superframe_parser')
-                safe_clear_instances('python.sleipnir_superframe_assembler.sleipnir_superframe_assembler')
+                safe_clear_instances('python.bifrost_superframe_parser.bifrost_superframe_parser')
+                safe_clear_instances('python.bifrost_superframe_assembler.bifrost_superframe_assembler')
                 
                 # Clear references to hierarchical blocks
                 if tx_block is not None:
@@ -1248,7 +1248,7 @@ with open(output_file, 'w') as f:
 
 def main():
     """Main entry point."""
-    parser = argparse.ArgumentParser(description='Comprehensive gr-sleipnir test suite')
+    parser = argparse.ArgumentParser(description='Comprehensive gr-bifrost test suite')
     parser.add_argument('--config', type=str, default='tests/config_comprehensive.yaml',
                        help='Configuration file path')
     parser.add_argument('--phase', type=int, choices=[1, 2, 3],

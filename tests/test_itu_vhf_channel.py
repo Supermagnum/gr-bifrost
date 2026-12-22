@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ITU VHF Channel Model Test Suite for gr-sleipnir
+ITU VHF Channel Model Test Suite for gr-bifrost
 =================================================
 
 Tests the SuperframeAssembler -> SuperframeParser chain through ITU-R M.1225
@@ -77,18 +77,18 @@ except ImportError:
     HAVE_STOI = False
     print("[WARN] pystoi not installed -- STOI scores will be skipped. pip install pystoi")
 
-SLEIPNIR_PYTHON = Path(__file__).resolve().parents[1] / "python"
-if SLEIPNIR_PYTHON.is_dir():
-    sys.path.insert(0, str(SLEIPNIR_PYTHON))
+BIFROST_PYTHON = Path(__file__).resolve().parents[1] / "python"
+if BIFROST_PYTHON.is_dir():
+    sys.path.insert(0, str(BIFROST_PYTHON))
 
 try:
-    from sleipnir.superframe_assembler import SuperframeAssembler
-    from sleipnir.superframe_parser import SuperframeParser
-    HAVE_SLEIPNIR = True
+    from bifrost.superframe_assembler import SuperframeAssembler
+    from bifrost.superframe_parser import SuperframeParser
+    HAVE_BIFROST = True
 except ImportError:
-    HAVE_SLEIPNIR = False
-    print("[WARN] gr-sleipnir GNU Radio-free Python analogue not found -- using stub for structure test.")
-    print(f"       Expected: {SLEIPNIR_PYTHON}")
+    HAVE_BIFROST = False
+    print("[WARN] gr-bifrost GNU Radio-free Python analogue not found -- using stub for structure test.")
+    print(f"       Expected: {BIFROST_PYTHON}")
 
 VOICE_FRAMES_PER_SF = 24
 OPUS_FRAME_SAMPLES = 1920
@@ -365,7 +365,7 @@ def equalize_from_sync(
     coded: bool = False,
 ) -> Tuple[np.ndarray, complex]:
     """Estimate carrier offset and complex gain from the known sync word."""
-    from sleipnir import frame_format as ff
+    from bifrost import frame_format as ff
 
     tx = bytes_to_qpsk(tx_bytes)
     n = min(len(rx), len(tx))
@@ -419,7 +419,7 @@ def _track_frame_pilots(rx: np.ndarray, tx_bytes: bytes, block: int = 8, coded: 
     Uncoded frames are 48 bytes / 192 QPSK symbols. LDPC-coded voice frames are
     72 bytes / 288 QPSK symbols. Known TX symbols re-anchor absolute phase.
     """
-    from sleipnir import frame_format as ff
+    from bifrost import frame_format as ff
 
     frame_bytes = 72 if coded else VOICE_FRAME_SIZE
     nframes = len(tx_bytes) // frame_bytes
@@ -503,7 +503,7 @@ def resample_to_48k(samples: np.ndarray, sr: int) -> Tuple[np.ndarray, int]:
 # Codec + PDU chain
 # ---------------------------------------------------------------------------
 
-class SleipnirChainStub:
+class BifrostChainStub:
     def process(self, audio, sr, digital_ebno_db=0.0, rng=None, freq_offset_hz=0.0):
         decoded = audio.astype(np.float32) * np.float32(0.5)
         stats = {
@@ -521,7 +521,7 @@ class SleipnirChainStub:
         return decoded, stats
 
 
-class SleipnirChain:
+class BifrostChain:
     """
     float audio -> Opus CBR -> SuperframeAssembler -> QPSK ITU channel
     -> SuperframeParser -> Opus decode / PLC
@@ -546,7 +546,7 @@ class SleipnirChain:
         freq_offset_hz: float = 0.0,
         seed: int = 42,
     ) -> Tuple[np.ndarray, dict]:
-        from sleipnir import frame_format as ff
+        from bifrost import frame_format as ff
 
         self.assembler.reset()
         self.parser.reset()
@@ -583,7 +583,7 @@ class SleipnirChain:
         total_bits_after = 0
         chan_sig_energy = 0.0
         chan_noise_energy = 0.0
-        from sleipnir.superframe_ldpc import (
+        from bifrost.superframe_ldpc import (
             coded_signed_llr_count,
             decode_superframe_llrs,
             encode_superframe,
@@ -847,10 +847,10 @@ def _run_one_point(task: Tuple) -> TestResult:
     ) = task
     reference, sr = _prepare_reference(ref_path, duration_s)
     t0 = time.monotonic()
-    if HAVE_SLEIPNIR:
-        chain = SleipnirChain(callsign=callsign, enable_ldpc=enable_ldpc)
+    if HAVE_BIFROST:
+        chain = BifrostChain(callsign=callsign, enable_ldpc=enable_ldpc)
     else:
-        chain = SleipnirChainStub()
+        chain = BifrostChainStub()
     try:
         rng = np.random.default_rng(seed)
         decoded, stats = chain.process(
@@ -910,16 +910,16 @@ def run_sweep(
     os.makedirs(out_dir, exist_ok=True)
     reference, sr = _prepare_reference(ref_path, duration_s)
 
-    if HAVE_SLEIPNIR:
+    if HAVE_BIFROST:
         chain_name = (
-            "sleipnir Opus + PDU + LDPC + QPSK ITU channel + LLR LDPC decode + parser"
+            "bifrost Opus + PDU + LDPC + QPSK ITU channel + LLR LDPC decode + parser"
             if enable_ldpc
-            else "sleipnir Opus + PDU + uncoded QPSK ITU channel + parser"
+            else "bifrost Opus + PDU + uncoded QPSK ITU channel + parser"
         )
     else:
-        chain_name = "stub (gr-sleipnir GR4 not found)"
+        chain_name = "stub (gr-bifrost GR4 not found)"
 
-    print("\ngr-sleipnir ITU VHF Channel Test")
+    print("\ngr-bifrost ITU VHF Channel Test")
     print(f"Chain:     {chain_name}")
     print(f"Reference: {ref_path}  ({len(reference)/sr:.1f}s @ {sr} Hz)")
     print(f"SNR range: {snr_range.start} to {snr_range.stop-1} dB ({len(snr_range)} steps)")
@@ -1092,7 +1092,7 @@ def write_summary(results: List[TestResult], path: str) -> None:
         by_scenario.setdefault(row["scenario"], []).append(row)
 
     lines = [
-        "# gr-sleipnir ITU VHF Channel Test Summary\n",
+        "# gr-bifrost ITU VHF Channel Test Summary\n",
         "## Rubber duck antenna, handheld operation\n",
         "## Channel: ITU-R M.1225 QPSK symbols, Quality: ITU-T P.862 PESQ on Opus PCM\n",
         f"## Seeds per row: {N_SEEDS}. Values are mean +/- sample std across seeds.\n\n",
@@ -1180,7 +1180,7 @@ def write_summary(results: List[TestResult], path: str) -> None:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="gr-sleipnir ITU VHF channel model test suite"
+        description="gr-bifrost ITU VHF channel model test suite"
     )
     parser.add_argument("--ref", default=str(DEFAULT_REF), help="Reference WAV file")
     parser.add_argument("--out", default=str(HERE / "itu_vhf_results"),

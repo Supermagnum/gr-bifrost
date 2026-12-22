@@ -1,10 +1,10 @@
 # PTT (Push-To-Talk) Control Methods
 
-This document describes the various PTT control methods available for gr-sleipnir.
+This document describes the various PTT control methods available for gr-bifrost.
 
 ## Overview
 
-PTT (Push-To-Talk) control determines when the radio transmits. gr-sleipnir supports multiple PTT methods:
+PTT (Push-To-Talk) control determines when the radio transmits. gr-bifrost supports multiple PTT methods:
 
 1. **GPIO PTT** - Hardware GPIO pin control (Raspberry Pi, etc.)
 2. **Serial PTT** - Serial port control (USB adapters, etc.)
@@ -53,13 +53,13 @@ ptt = make_ptt_gpio(
 ```python
 from gnuradio import gr
 from python.ptt_gpio import make_ptt_gpio
-from python.sleipnir_tx_hier import make_sleipnir_tx_hier
+from python.bifrost_tx_hier import make_bifrost_tx_hier
 
 tb = gr.top_block()
 
 # Create PTT and TX blocks
 ptt = make_ptt_gpio(gpio_pin=18)
-tx = make_sleipnir_tx_hier(callsign="N0CALL")
+tx = make_bifrost_tx_hier(callsign="N0CALL")
 
 # Connect audio
 tb.connect(audio_source, ptt)
@@ -249,13 +249,13 @@ ZeroMQ message-based control (existing method).
 ### Usage
 
 ```python
-from python.zmq_control_helper import SleipnirControlClient
+from python.zmq_control_helper import BifrostControlClient
 
-client = SleipnirControlClient("tcp://localhost:5555")
+client = BifrostControlClient("tcp://localhost:5555")
 client.send_control(...)  # Includes PTT control
 ```
 
-See `examples/SLEIPNIR_TX_MODULE.md` for details.
+See `examples/BIFROST_TX_MODULE.md` for details.
 
 ## PTT Integration Helper
 

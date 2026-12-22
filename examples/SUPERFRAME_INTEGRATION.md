@@ -1,6 +1,6 @@
 # Superframe LDPC Integration Guide
 
-This guide explains how to integrate the frame-aware LDPC matrices into gr-sleipnir flowgraphs.
+This guide explains how to integrate the frame-aware LDPC matrices into gr-bifrost flowgraphs.
 
 ## Superframe Structure
 

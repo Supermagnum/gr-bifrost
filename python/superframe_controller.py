@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Superframe Controller for gr-sleipnir
+Superframe Controller for gr-bifrost
 
 Manages superframe transmission with 25 frames (1 second total, 40ms per frame):
 - Frame 0: Authentication frame with ECDSA signature (256 bits -> 768 bits coded)
@@ -33,7 +33,7 @@ except ImportError:
 
 class SuperframeController:
     """
-    Manages superframe transmission for gr-sleipnir.
+    Manages superframe transmission for gr-bifrost.
 
     Coordinates frame timing and executes appropriate GNU Radio flowgraphs
     for authentication and voice frames.
@@ -67,7 +67,7 @@ class SuperframeController:
         Initialize superframe controller.
 
         Args:
-            project_root: Path to gr-sleipnir project root
+            project_root: Path to gr-bifrost project root
             callsign: Station callsign (5 bytes max, padded)
             private_key_path: Path to private key file (for ECDSA signing)
             enable_auth: Enable authentication frame (Frame 0)
@@ -98,7 +98,7 @@ class SuperframeController:
         self.superframe_counter = 0
 
         # Temporary directory for frame outputs
-        self.temp_dir = Path(tempfile.mkdtemp(prefix="gr-sleipnir-"))
+        self.temp_dir = Path(tempfile.mkdtemp(prefix="gr-bifrost-"))
 
         # Load private key if authentication enabled
         self.private_key = None

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Crypto Integration Blocks for gr-sleipnir
+Crypto Integration Blocks for gr-bifrost
 
 Provides integration with gr-linux-crypto blocks for ECDSA signing/verification
 and gr-nacl blocks for ChaCha20-Poly1305 encryption/MAC.

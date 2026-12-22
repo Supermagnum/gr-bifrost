@@ -1,6 +1,6 @@
 # Test Suite Summary
 
-Quick reference summary for gr-sleipnir test suite. For detailed documentation, see [tests/README.md](README.md).
+Quick reference summary for gr-bifrost test suite. For detailed documentation, see [tests/README.md](README.md).
 
 ## Test Status
 

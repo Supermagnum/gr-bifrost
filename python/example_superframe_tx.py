@@ -44,7 +44,7 @@ def main():
     mac_key = os.urandom(32)
 
     print("=" * 60)
-    print("gr-sleipnir Superframe Transmission Example")
+    print("gr-bifrost Superframe Transmission Example")
     print("=" * 60)
     print(f"Project root: {project_root}")
     print(f"Callsign: {callsign}")

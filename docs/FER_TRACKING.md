@@ -2,7 +2,7 @@
 
 ## Overview
 
-The gr-sleipnir test suite includes comprehensive Frame Error Rate (FER) tracking to accurately measure protocol performance under various channel conditions. This document describes how FER is calculated and tracked.
+The gr-bifrost test suite includes comprehensive Frame Error Rate (FER) tracking to accurately measure protocol performance under various channel conditions. This document describes how FER is calculated and tracked.
 
 ## FER Calculation
 
@@ -18,7 +18,7 @@ Where:
 
 ## Error Counting Logic
 
-The `sleipnir_superframe_parser` block tracks frame errors using the following logic:
+The `bifrost_superframe_parser` block tracks frame errors using the following logic:
 
 ### 1. Per-Superframe Error Counting
 
@@ -54,7 +54,7 @@ Frames are counted as errors if they:
 
 ### Superframe Parser
 
-The `sleipnir_superframe_parser` block:
+The `bifrost_superframe_parser` block:
 - Tracks `self.frame_error_count` (cumulative errors)
 - Tracks `self.total_frames_received` (cumulative total)
 - Tracks `self._cumulative_opus_frames` (cumulative successful Opus frames)
@@ -121,7 +121,7 @@ These metrics are included in test results and used for validation and performan
 
 ## References
 
-- `python/sleipnir_superframe_parser.py`: Superframe parser with error tracking
+- `python/bifrost_superframe_parser.py`: Superframe parser with error tracking
 - `tests/metrics_collector.py`: Metrics collection and FER calculation
 - `tests/test_comprehensive.py`: Test suite that validates FER thresholds
 

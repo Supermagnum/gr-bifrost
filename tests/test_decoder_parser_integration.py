@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Import our blocks
 from python.frame_aware_ldpc_decoder_router import make_frame_aware_ldpc_decoder_router
-from python.sleipnir_superframe_parser import make_sleipnir_superframe_parser
+from python.bifrost_superframe_parser import make_bifrost_superframe_parser
 
 
 class TestMessageSink(gr.basic_block):
@@ -73,7 +73,7 @@ def test_decoder_to_parser():
     print("Decoder router created")
     
     # Create parser
-    parser = make_sleipnir_superframe_parser(
+    parser = make_bifrost_superframe_parser(
         local_callsign="N0CALL",
         enable_sync_detection=False,
         mac_key=None

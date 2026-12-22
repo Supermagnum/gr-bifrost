@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-The `sleipnir_superframe_parser` is not receiving PDUs from the `frame_aware_ldpc_decoder_router` through the `hier_block2` message port connection in GNU Radio 3.10.
+The `bifrost_superframe_parser` is not receiving PDUs from the `frame_aware_ldpc_decoder_router` through the `hier_block2` message port connection in GNU Radio 3.10.
 
 ## Investigation Results
 
@@ -51,7 +51,7 @@ decoder_router['pdus'] → message_forwarder['in'] → message_forwarder['out'] 
 - `handle_msg()` method forwards incoming messages to output port
 - Stream connection: `vector_source_b` → `message_forwarder` → `null_sink` (for scheduling)
 
-**Integration in `sleipnir_rx_hier.py`:**
+**Integration in `bifrost_rx_hier.py`:**
 ```python
 # Create message forwarder
 message_forwarder_block = make_message_forwarder()

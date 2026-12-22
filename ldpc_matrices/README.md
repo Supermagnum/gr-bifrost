@@ -1,6 +1,6 @@
 # LDPC Parity Check Matrices
 
-This directory contains LDPC parity check matrix files (alist format) for the gr-sleipnir system.
+This directory contains LDPC parity check matrix files (alist format) for the gr-bifrost system.
 
 ## Required Matrices
 

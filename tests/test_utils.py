@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Utility functions for gr-sleipnir test suite.
+Utility functions for gr-bifrost test suite.
 
 Provides helper functions for WAV file operations, key generation,
 metrics computation, and file management.

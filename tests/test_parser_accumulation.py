@@ -11,7 +11,7 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'python'))
 
 import numpy as np
-from sleipnir_superframe_parser import sleipnir_superframe_parser
+from bifrost_superframe_parser import bifrost_superframe_parser
 import pmt
 
 def test_parser_accumulation():
@@ -23,7 +23,7 @@ def test_parser_accumulation():
     print()
     
     # Initialize parser
-    parser = sleipnir_superframe_parser(
+    parser = bifrost_superframe_parser(
         local_callsign="N0CALL",
         enable_sync_detection=False,  # Disable sync detection for this test
         mac_key=None

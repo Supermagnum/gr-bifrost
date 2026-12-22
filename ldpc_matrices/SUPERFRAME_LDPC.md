@@ -1,6 +1,6 @@
 # Superframe LDPC Matrix Specifications
 
-This document describes the custom LDPC matrices used in the gr-sleipnir superframe structure.
+This document describes the custom LDPC matrices used in the gr-bifrost superframe structure.
 
 ## Superframe Structure
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Flowgraph Builder for gr-sleipnir Test Suite
+Flowgraph Builder for gr-bifrost Test Suite
 
 Programmatically builds GNU Radio flowgraphs for testing.
 """
@@ -22,8 +22,8 @@ from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from python.sleipnir_tx_hier import make_sleipnir_tx_hier
-from python.sleipnir_rx_hier import make_sleipnir_rx_hier
+from python.bifrost_tx_hier import make_bifrost_tx_hier
+from python.bifrost_rx_hier import make_bifrost_rx_hier
 
 logger = logging.getLogger(__name__)
 
@@ -268,7 +268,7 @@ def build_test_flowgraph(
     head_block = blocks.head(sizeof_float, max_samples)
     
     # 2. TX hierarchical block
-    tx_block = make_sleipnir_tx_hier(
+    tx_block = make_bifrost_tx_hier(
         callsign="TEST1",
         audio_samp_rate=audio_samp_rate,
         rf_samp_rate=rf_samp_rate,
@@ -304,7 +304,7 @@ def build_test_flowgraph(
         else:
             logger.warning(f"Signing enabled but public key store not found at {test_key_store}")
     
-    rx_block = make_sleipnir_rx_hier(
+    rx_block = make_bifrost_rx_hier(
         local_callsign="TEST1",
         audio_samp_rate=audio_samp_rate,
         rf_samp_rate=rf_samp_rate,

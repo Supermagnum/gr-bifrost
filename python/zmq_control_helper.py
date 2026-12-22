@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ZMQ Control Helper for gr-sleipnir TX
+ZMQ Control Helper for gr-bifrost TX
 
 Provides helper functions for sending control messages via ZMQ.
 """
@@ -11,9 +11,9 @@ import pmt
 from typing import Optional
 
 
-class SleipnirControlClient:
+class BifrostControlClient:
     """
-    Client for sending control messages to sleipnir TX block via ZMQ.
+    Client for sending control messages to bifrost TX block via ZMQ.
     """
 
     def __init__(self, zmq_address: str = "tcp://localhost:5555"):

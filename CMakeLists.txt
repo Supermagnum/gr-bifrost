@@ -2,17 +2,17 @@
 cmake_minimum_required(VERSION 3.22)
 
 if(NOT DEFINED CMAKE_CXX_COMPILER)
-  find_program(_GR_SLEIPNIR4_CXX NAMES g++-14 g++-15 DOC "C++23 compiler")
-  if(_GR_SLEIPNIR4_CXX)
-    set(CMAKE_CXX_COMPILER "${_GR_SLEIPNIR4_CXX}" CACHE FILEPATH "C++ compiler" FORCE)
+  find_program(_GR_BIFROST4_CXX NAMES g++-14 g++-15 DOC "C++23 compiler")
+  if(_GR_BIFROST4_CXX)
+    set(CMAKE_CXX_COMPILER "${_GR_BIFROST4_CXX}" CACHE FILEPATH "C++ compiler" FORCE)
   endif()
 endif()
 
 project(
-  gr-sleipnir4
+  gr-bifrost4
   VERSION 1.0.0
   LANGUAGES CXX
-  DESCRIPTION "GNU Radio 4.0 port of gr-sleipnir — 8-carrier QPSK digital voice superframe blocks")
+  DESCRIPTION "GNU Radio 4.0 port of gr-bifrost — 8-carrier QPSK digital voice superframe blocks")
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(GNUInstallDirs)
 
-option(GR_SLEIPNIR4_BUILD_TESTS "Build Boost.UT unit tests" ON)
+option(GR_BIFROST4_BUILD_TESTS "Build Boost.UT unit tests" ON)
 
 # --- Required: gnuradio4 core ---
 find_package(gnuradio4 REQUIRED CONFIG)
@@ -35,99 +35,99 @@ if(NOT gnuradio4-gr-opus_FOUND)
   find_package(gr-opus4 QUIET CONFIG)
 endif()
 if(gnuradio4-gr-opus_FOUND OR gr-opus4_FOUND)
-  message(STATUS "gr-sleipnir4: gr-opus GNU Radio 4 package found")
-  set(GR_SLEIPNIR4_HAVE_OPUS ON)
+  message(STATUS "gr-bifrost4: gr-opus GNU Radio 4 package found")
+  set(GR_BIFROST4_HAVE_OPUS ON)
 else()
-  message(STATUS "gr-sleipnir4: gr-opus CMake package not found; linking libopus directly (same codec as gr-opus)")
-  set(GR_SLEIPNIR4_HAVE_OPUS ON)
+  message(STATUS "gr-bifrost4: gr-opus CMake package not found; linking libopus directly (same codec as gr-opus)")
+  set(GR_BIFROST4_HAVE_OPUS ON)
 endif()
 
 # --- Optional: ALSA for real-time soundcard audio I/O ---
 find_package(ALSA QUIET)
 if(ALSA_FOUND)
-  message(STATUS "gr-sleipnir4: ALSA found — soundcard audio I/O enabled")
-  set(GR_SLEIPNIR4_HAVE_ALSA ON)
+  message(STATUS "gr-bifrost4: ALSA found — soundcard audio I/O enabled")
+  set(GR_BIFROST4_HAVE_ALSA ON)
 else()
   pkg_check_modules(PC_ALSA QUIET IMPORTED_TARGET alsa)
   if(PC_ALSA_FOUND)
-    message(STATUS "gr-sleipnir4: ALSA found via pkg-config — soundcard audio I/O enabled")
-    set(GR_SLEIPNIR4_HAVE_ALSA ON)
+    message(STATUS "gr-bifrost4: ALSA found via pkg-config — soundcard audio I/O enabled")
+    set(GR_BIFROST4_HAVE_ALSA ON)
   else()
-    message(STATUS "gr-sleipnir4: ALSA not found — file audio I/O only")
-    set(GR_SLEIPNIR4_HAVE_ALSA OFF)
+    message(STATUS "gr-bifrost4: ALSA not found — file audio I/O only")
+    set(GR_BIFROST4_HAVE_ALSA OFF)
   endif()
 endif()
 
 # --- Optional: OpenSSL for ECDSA frame signing ---
 find_package(OpenSSL QUIET)
 if(OpenSSL_FOUND)
-  message(STATUS "gr-sleipnir4: OpenSSL ${OPENSSL_VERSION} found — ECDSA signing enabled (GR_SLEIPNIR4_HAVE_OPENSSL)")
-  set(GR_SLEIPNIR4_HAVE_OPENSSL ON)
+  message(STATUS "gr-bifrost4: OpenSSL ${OPENSSL_VERSION} found — ECDSA signing enabled (GR_BIFROST4_HAVE_OPENSSL)")
+  set(GR_BIFROST4_HAVE_OPENSSL ON)
 else()
-  message(STATUS "gr-sleipnir4: OpenSSL not found — signing stubs will be used")
-  set(GR_SLEIPNIR4_HAVE_OPENSSL OFF)
+  message(STATUS "gr-bifrost4: OpenSSL not found — signing stubs will be used")
+  set(GR_BIFROST4_HAVE_OPENSSL OFF)
 endif()
 
 # --- Optional: gr-linux-crypto ---
 find_package(gnuradio4-gr-linux-crypto QUIET CONFIG)
 if(gnuradio4-gr-linux-crypto_FOUND)
-  message(STATUS "gr-sleipnir4: gnuradio4::gr-linux-crypto found")
-  set(GR_SLEIPNIR4_HAVE_LINUX_CRYPTO ON)
+  message(STATUS "gr-bifrost4: gnuradio4::gr-linux-crypto found")
+  set(GR_BIFROST4_HAVE_LINUX_CRYPTO ON)
 else()
-  set(GR_SLEIPNIR4_HAVE_LINUX_CRYPTO OFF)
+  set(GR_BIFROST4_HAVE_LINUX_CRYPTO OFF)
 endif()
 
 # --- Optional: gr-nacl (ChaCha20 MAC) ---
 find_package(gnuradio4-gr-nacl QUIET CONFIG)
 if(gnuradio4-gr-nacl_FOUND)
-  message(STATUS "gr-sleipnir4: gnuradio4::gr-nacl found")
-  set(GR_SLEIPNIR4_HAVE_NACL ON)
+  message(STATUS "gr-bifrost4: gnuradio4::gr-nacl found")
+  set(GR_BIFROST4_HAVE_NACL ON)
 else()
-  set(GR_SLEIPNIR4_HAVE_NACL OFF)
+  set(GR_BIFROST4_HAVE_NACL OFF)
 endif()
 
 # --- Interface library ---
-add_library(gnuradio4-gr-sleipnir INTERFACE)
-add_library(gnuradio4::gr-sleipnir ALIAS gnuradio4-gr-sleipnir)
+add_library(gnuradio4-gr-bifrost INTERFACE)
+add_library(gnuradio4::gr-bifrost ALIAS gnuradio4-gr-bifrost)
 
 target_include_directories(
-  gnuradio4-gr-sleipnir
+  gnuradio4-gr-bifrost
   INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
             $<INSTALL_INTERFACE:include>)
 
-target_link_libraries(gnuradio4-gr-sleipnir
+target_link_libraries(gnuradio4-gr-bifrost
   INTERFACE
     gnuradio4::gnuradio-core
     gnuradio4::gnuradio-blocklib-core
     PkgConfig::PC_OPUS)
 
 if(TARGET gnuradio4::gr-opus)
-  target_link_libraries(gnuradio4-gr-sleipnir INTERFACE gnuradio4::gr-opus)
+  target_link_libraries(gnuradio4-gr-bifrost INTERFACE gnuradio4::gr-opus)
 endif()
 
-if(GR_SLEIPNIR4_HAVE_ALSA)
-  target_compile_definitions(gnuradio4-gr-sleipnir INTERFACE GR_SLEIPNIR4_HAVE_ALSA)
+if(GR_BIFROST4_HAVE_ALSA)
+  target_compile_definitions(gnuradio4-gr-bifrost INTERFACE GR_BIFROST4_HAVE_ALSA)
   if(ALSA_FOUND)
-    target_include_directories(gnuradio4-gr-sleipnir INTERFACE ${ALSA_INCLUDE_DIRS})
-    target_link_libraries(gnuradio4-gr-sleipnir INTERFACE ${ALSA_LIBRARIES})
+    target_include_directories(gnuradio4-gr-bifrost INTERFACE ${ALSA_INCLUDE_DIRS})
+    target_link_libraries(gnuradio4-gr-bifrost INTERFACE ${ALSA_LIBRARIES})
   elseif(TARGET PkgConfig::PC_ALSA)
-    target_link_libraries(gnuradio4-gr-sleipnir INTERFACE PkgConfig::PC_ALSA)
+    target_link_libraries(gnuradio4-gr-bifrost INTERFACE PkgConfig::PC_ALSA)
   endif()
 endif()
 
-if(GR_SLEIPNIR4_HAVE_OPENSSL)
-  target_compile_definitions(gnuradio4-gr-sleipnir INTERFACE GR_SLEIPNIR4_HAVE_OPENSSL)
-  target_link_libraries(gnuradio4-gr-sleipnir INTERFACE OpenSSL::Crypto)
+if(GR_BIFROST4_HAVE_OPENSSL)
+  target_compile_definitions(gnuradio4-gr-bifrost INTERFACE GR_BIFROST4_HAVE_OPENSSL)
+  target_link_libraries(gnuradio4-gr-bifrost INTERFACE OpenSSL::Crypto)
 endif()
 
-if(GR_SLEIPNIR4_HAVE_NACL)
-  target_compile_definitions(gnuradio4-gr-sleipnir INTERFACE GR_SLEIPNIR4_HAVE_NACL)
-  target_link_libraries(gnuradio4-gr-sleipnir INTERFACE gnuradio4::gr-nacl)
+if(GR_BIFROST4_HAVE_NACL)
+  target_compile_definitions(gnuradio4-gr-bifrost INTERFACE GR_BIFROST4_HAVE_NACL)
+  target_link_libraries(gnuradio4-gr-bifrost INTERFACE gnuradio4::gr-nacl)
 endif()
 
-if(GR_SLEIPNIR4_HAVE_LINUX_CRYPTO)
-  target_compile_definitions(gnuradio4-gr-sleipnir INTERFACE GR_SLEIPNIR4_HAVE_LINUX_CRYPTO HAVE_GR_LINUX_CRYPTO)
-  target_link_libraries(gnuradio4-gr-sleipnir INTERFACE gnuradio4::gr-linux-crypto)
+if(GR_BIFROST4_HAVE_LINUX_CRYPTO)
+  target_compile_definitions(gnuradio4-gr-bifrost INTERFACE GR_BIFROST4_HAVE_LINUX_CRYPTO HAVE_GR_LINUX_CRYPTO)
+  target_link_libraries(gnuradio4-gr-bifrost INTERFACE gnuradio4::gr-linux-crypto)
 endif()
 
 # --- Install headers ---
@@ -135,51 +135,51 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 
 install(
-  DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/python/sleipnir/"
-  DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/gr-sleipnir4/python/sleipnir"
+  DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/python/bifrost/"
+  DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/gr-bifrost4/python/bifrost"
   FILES_MATCHING
   PATTERN "*.py")
 
 install(
-  TARGETS gnuradio4-gr-sleipnir
-  EXPORT gr-sleipnir4-targets
+  TARGETS gnuradio4-gr-bifrost
+  EXPORT gr-bifrost4-targets
   INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 
 install(
-  EXPORT gr-sleipnir4-targets
-  FILE gr-sleipnir4-targets.cmake
+  EXPORT gr-bifrost4-targets
+  FILE gr-bifrost4-targets.cmake
   NAMESPACE gnuradio4::
-  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/gr-sleipnir4")
+  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/gr-bifrost4")
 
 # --- CMake package config ---
 include(CMakePackageConfigHelpers)
 
 configure_package_config_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gr-sleipnir4-config.cmake.in"
-  "${CMAKE_CURRENT_BINARY_DIR}/gr-sleipnir4-config.cmake"
-  INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/gr-sleipnir4")
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gr-bifrost4-config.cmake.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/gr-bifrost4-config.cmake"
+  INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/gr-bifrost4")
 
 write_basic_package_version_file(
-  "${CMAKE_CURRENT_BINARY_DIR}/gr-sleipnir4-config-version.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/gr-bifrost4-config-version.cmake"
   VERSION "${PROJECT_VERSION}"
   COMPATIBILITY SameMajorVersion)
 
 install(
-  FILES "${CMAKE_CURRENT_BINARY_DIR}/gr-sleipnir4-config.cmake"
-        "${CMAKE_CURRENT_BINARY_DIR}/gr-sleipnir4-config-version.cmake"
-  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/gr-sleipnir4")
+  FILES "${CMAKE_CURRENT_BINARY_DIR}/gr-bifrost4-config.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/gr-bifrost4-config-version.cmake"
+  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/gr-bifrost4")
 
 # --- pkg-config ---
 configure_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gnuradio4-gr-sleipnir.pc.in"
-  "${CMAKE_CURRENT_BINARY_DIR}/gnuradio4-gr-sleipnir.pc"
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/gnuradio4-gr-bifrost.pc.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/gnuradio4-gr-bifrost.pc"
   @ONLY)
 
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/gnuradio4-gr-sleipnir.pc"
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/gnuradio4-gr-bifrost.pc"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 
 # --- Tests ---
-if(GR_SLEIPNIR4_BUILD_TESTS)
+if(GR_BIFROST4_BUILD_TESTS)
   include(FetchContent)
   set(BOOST_UT_DISABLE_MODULE ON CACHE BOOL "Disable UT Module Support" FORCE)
   FetchContent_Declare(

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'python'))
 
 import numpy as np
 from frame_aware_ldpc_decoder_router import frame_aware_ldpc_decoder_router
-from sleipnir_superframe_parser import sleipnir_superframe_parser
+from bifrost_superframe_parser import bifrost_superframe_parser
 import pmt
 
 def test_superframe_accumulation():
@@ -164,7 +164,7 @@ def test_superframe_accumulation():
         print(f"  SKIP: Not enough frames decoded ({len(frames_decoded)} < {frames_per_superframe})")
         test2_pass = False
     else:
-        parser = sleipnir_superframe_parser(
+        parser = bifrost_superframe_parser(
             local_callsign="N0CALL",
             enable_sync_detection=False,  # Disable sync detection for this test
             mac_key=None

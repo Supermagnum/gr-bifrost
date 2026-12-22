@@ -1,4 +1,4 @@
-# gr-sleipnir Test Suite Configuration
+# gr-bifrost Test Suite Configuration
 
 # System parameters
 audio_samp_rate: 8000.0

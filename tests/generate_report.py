@@ -175,7 +175,7 @@ def generate_summary_table(stats: Dict[str, Any], output_file: Path):
     """Generate summary statistics table."""
     lines = []
     lines.append("=" * 80)
-    lines.append("GR-SLEIPNIR TEST SUITE SUMMARY REPORT")
+    lines.append("GR-BIFROST TEST SUITE SUMMARY REPORT")
     lines.append("=" * 80)
     lines.append("")
     lines.append(f"Total Tests: {stats['total_tests']}")

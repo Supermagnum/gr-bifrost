@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Comprehensive Analysis Generator for gr-sleipnir Test Results
+Comprehensive Analysis Generator for gr-bifrost Test Results
 
 Generates all requested analysis reports, visualizations, and documentation
 from Phase 2 and Phase 3 test results.
@@ -545,13 +545,13 @@ class ComprehensiveAnalyzer:
                             r.get('metrics', {}).get('fer') is not None]
             fer_floor = np.mean(high_snr_fers) if high_snr_fers else 0.05
             
-            md_lines.append("## gr-sleipnir Performance Metrics\n\n")
+            md_lines.append("## gr-bifrost Performance Metrics\n\n")
             md_lines.append(f"- **4FSK Waterfall SNR**: {waterfall_snr:.1f} dB\n" if waterfall_snr else "- **4FSK Waterfall SNR**: Not achieved\n")
             md_lines.append(f"- **Operational SNR (FER < 5%)**: {operational_snr:.1f} dB\n" if operational_snr else "- **Operational SNR**: Not achieved\n")
             md_lines.append(f"- **FER Floor**: {fer_floor*100:.1f}%\n\n")
             
             md_lines.append("## Comparison to M17\n\n")
-            md_lines.append("| Metric | gr-sleipnir | M17 | Advantage |\n")
+            md_lines.append("| Metric | gr-bifrost | M17 | Advantage |\n")
             md_lines.append("|--------|-------------|-----|-----------|\n")
             
             m17_waterfall = 5.0  # M17 baseline
@@ -609,7 +609,7 @@ class ComprehensiveAnalyzer:
     
     def generate_performance_summary(self):
         """Generate 1-page performance summary."""
-        md_lines = ["# gr-sleipnir Performance Summary\n", f"Generated: {datetime.now().isoformat()}\n\n"]
+        md_lines = ["# gr-bifrost Performance Summary\n", f"Generated: {datetime.now().isoformat()}\n\n"]
         
         # Key findings
         md_lines.append("## Key Findings\n\n")
@@ -716,7 +716,7 @@ class ComprehensiveAnalyzer:
         
         ax.set_xlabel('SNR (dB)', fontsize=14, fontweight='bold')
         ax.set_ylabel('Frame Error Rate (FER)', fontsize=14, fontweight='bold')
-        ax.set_title('gr-sleipnir Performance: FER vs SNR', fontsize=16, fontweight='bold')
+        ax.set_title('gr-bifrost Performance: FER vs SNR', fontsize=16, fontweight='bold')
         ax.set_yscale('log')
         ax.grid(True, which='both', alpha=0.3, linestyle='--')
         ax.legend(fontsize=11, loc='upper right')
@@ -840,27 +840,27 @@ class ComprehensiveAnalyzer:
         """Generate power/range calculator."""
         md_lines = ["# Power/Range Calculator\n", f"Generated: {datetime.now().isoformat()}\n\n"]
         
-        # Assume gr-sleipnir waterfall at 0 dB, M17 at +5 dB
-        sleipnir_waterfall = 0.0  # Will be updated from actual results
+        # Assume gr-bifrost waterfall at 0 dB, M17 at +5 dB
+        bifrost_waterfall = 0.0  # Will be updated from actual results
         m17_waterfall = 5.0
         
-        advantage_db = m17_waterfall - sleipnir_waterfall
+        advantage_db = m17_waterfall - bifrost_waterfall
         power_savings = 10 ** (advantage_db / 10)
         range_gain = 10 ** (advantage_db / 20)
         
         md_lines.append("## Power Savings Comparison\n\n")
-        md_lines.append("| Power Level | gr-sleipnir Equivalent | M17 Equivalent | Savings |\n")
+        md_lines.append("| Power Level | gr-bifrost Equivalent | M17 Equivalent | Savings |\n")
         md_lines.append("|-------------|------------------------|----------------|----------|\n")
         
         power_levels = [1, 5, 25, 50]
         for power in power_levels:
-            sleipnir_equiv = power * power_savings
+            bifrost_equiv = power * power_savings
             m17_equiv = power / power_savings
             savings = power - m17_equiv
-            md_lines.append(f"| {power}W | {sleipnir_equiv:.1f}W | {m17_equiv:.1f}W | {savings:.1f}W |\n")
+            md_lines.append(f"| {power}W | {bifrost_equiv:.1f}W | {m17_equiv:.1f}W | {savings:.1f}W |\n")
         
         md_lines.append(f"\n## Range Comparison\n\n")
-        md_lines.append(f"gr-sleipnir provides {range_gain:.2f}× more range than M17 at same power.\n")
+        md_lines.append(f"gr-bifrost provides {range_gain:.2f}× more range than M17 at same power.\n")
         
         with open(self.output_dir / 'power_range_calculator.md', 'w') as f:
             f.writelines(md_lines)

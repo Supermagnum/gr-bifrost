@@ -2,10 +2,10 @@ INFO:__main__:Testing: 8FSK, none, clean, SNR=10.0 dB
 wavfile_source :error: sf_open failed: cq_pcm.wav: No such file or directory
 ERROR:__main__:  ✗ Test failed: Can't open WAV file.
 Traceback (most recent call last):
-  File "/home/haaken/github-projects/gr-sleipnir/tests/diagnose_failures.py", line 39, in test_configuration
+  File "/home/haaken/github-projects/gr-bifrost/tests/diagnose_failures.py", line 39, in test_configuration
     tb = build_test_flowgraph(
          ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/haaken/github-projects/gr-sleipnir/tests/flowgraph_builder.py", line 189, in build_test_flowgraph
+  File "/home/haaken/github-projects/gr-bifrost/tests/flowgraph_builder.py", line 189, in build_test_flowgraph
     wav_source = blocks.wavfile_source(input_wav, False)
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 RuntimeError: Can't open WAV file.
@@ -13,10 +13,10 @@ INFO:__main__:Testing: 4FSK, sign, clean, SNR=10.0 dB
 wavfile_source :error: sf_open failed: cq_pcm.wav: No such file or directory
 ERROR:__main__:  ✗ Test failed: Can't open WAV file.
 Traceback (most recent call last):
-  File "/home/haaken/github-projects/gr-sleipnir/tests/diagnose_failures.py", line 39, in test_configuration
+  File "/home/haaken/github-projects/gr-bifrost/tests/diagnose_failures.py", line 39, in test_configuration
     tb = build_test_flowgraph(
          ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/haaken/github-projects/gr-sleipnir/tests/flowgraph_builder.py", line 189, in build_test_flowgraph
+  File "/home/haaken/github-projects/gr-bifrost/tests/flowgraph_builder.py", line 189, in build_test_flowgraph
     wav_source = blocks.wavfile_source(input_wav, False)
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 RuntimeError: Can't open WAV file.
@@ -24,10 +24,10 @@ INFO:__main__:Testing: 4FSK, none, rician, SNR=10.0 dB
 wavfile_source :error: sf_open failed: cq_pcm.wav: No such file or directory
 ERROR:__main__:  ✗ Test failed: Can't open WAV file.
 Traceback (most recent call last):
-  File "/home/haaken/github-projects/gr-sleipnir/tests/diagnose_failures.py", line 39, in test_configuration
+  File "/home/haaken/github-projects/gr-bifrost/tests/diagnose_failures.py", line 39, in test_configuration
     tb = build_test_flowgraph(
          ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/haaken/github-projects/gr-sleipnir/tests/flowgraph_builder.py", line 189, in build_test_flowgraph
+  File "/home/haaken/github-projects/gr-bifrost/tests/flowgraph_builder.py", line 189, in build_test_flowgraph
     wav_source = blocks.wavfile_source(input_wav, False)
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 RuntimeError: Can't open WAV file.
@@ -35,10 +35,10 @@ INFO:__main__:Testing: 4FSK, none, clean, SNR=10.0 dB
 wavfile_source :error: sf_open failed: cq_pcm.wav: No such file or directory
 ERROR:__main__:  ✗ Test failed: Can't open WAV file.
 Traceback (most recent call last):
-  File "/home/haaken/github-projects/gr-sleipnir/tests/diagnose_failures.py", line 39, in test_configuration
+  File "/home/haaken/github-projects/gr-bifrost/tests/diagnose_failures.py", line 39, in test_configuration
     tb = build_test_flowgraph(
          ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/haaken/github-projects/gr-sleipnir/tests/flowgraph_builder.py", line 189, in build_test_flowgraph
+  File "/home/haaken/github-projects/gr-bifrost/tests/flowgraph_builder.py", line 189, in build_test_flowgraph
     wav_source = blocks.wavfile_source(input_wav, False)
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 RuntimeError: Can't open WAV file.

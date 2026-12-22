@@ -1,6 +1,6 @@
-# gr-sleipnir Test Suite
+# gr-bifrost Test Suite
 
-Comprehensive test suite for gr-sleipnir superframe system.
+Comprehensive test suite for gr-bifrost superframe system.
 
 ## Test Coverage
 

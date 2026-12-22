@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Create custom LDPC matrices for gr-sleipnir superframe structure.
+Create custom LDPC matrices for gr-bifrost superframe structure.
 
 Code 1: Authentication frame - LDPC (768, 256) Rate 1/3
 Code 2: Voice frame - LDPC (576, 384) Rate 2/3
@@ -148,13 +148,13 @@ def save_alist(H, filename):
     print(f"    Row degrees: min={np.min(row_degrees)}, max={np.max(row_degrees)}, avg={np.mean(row_degrees):.2f}")
 
 def main():
-    """Generate LDPC matrices for gr-sleipnir"""
+    """Generate LDPC matrices for gr-bifrost"""
     
     # Ensure output directory exists
     os.makedirs(".", exist_ok=True)
     
     print("=" * 60)
-    print("Creating Custom LDPC Matrices for gr-sleipnir")
+    print("Creating Custom LDPC Matrices for gr-bifrost")
     print("=" * 60)
     print()
     
@@ -225,7 +225,7 @@ def main():
     print("Next steps:")
     print("1. Test matrices with GNU Radio LDPC tools")
     print("2. Optimize degree distributions using density evolution")
-    print("3. Integrate into gr-sleipnir flowgraphs")
+    print("3. Integrate into gr-bifrost flowgraphs")
     print()
     print("Note: These are initial matrices. For production use,")
     print("      optimize using LDPC design tools for your specific")

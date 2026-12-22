@@ -1,6 +1,6 @@
-# Sleipnir frame format
+# Bifrost frame format
 
-This document is the on-wire layout used by the GNU Radio 4 assembler, parser, Tx/Rx hierarchical blocks, and the Python helpers in `python/sleipnir/frame_format.py`.
+This document is the on-wire layout used by the GNU Radio 4 assembler, parser, Tx/Rx hierarchical blocks, and the Python helpers in `python/bifrost/frame_format.py`.
 
 ## Version
 

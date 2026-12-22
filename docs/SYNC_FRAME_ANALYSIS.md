@@ -1,10 +1,10 @@
 # Sync Frame Analysis
 
-This document analyzes whether periodic sync frames are needed for receiver acquisition in gr-sleipnir.
+This document analyzes whether periodic sync frames are needed for receiver acquisition in gr-bifrost.
 
 ## Current Superframe Structure
 
-The gr-sleipnir superframe consists of:
+The gr-bifrost superframe consists of:
 - **25 frames per superframe** (1 second total)
 - **Frame 0**: Optional authentication frame with ECDSA signature (32 bytes payload, 768 bits coded)
 - **Frames 1-24**: Voice frames with Opus audio + MAC (48 bytes payload, 576 bits coded)

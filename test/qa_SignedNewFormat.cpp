@@ -8,12 +8,12 @@
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/Value.hpp>
 
-#include <gnuradio-4.0/sleipnir/SleipnirRxHier.hpp>
-#include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
-#include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
-#include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
-#include <gnuradio-4.0/sleipnir/detail/LdpcSuperframe.hpp>
-#include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
+#include <gnuradio-4.0/bifrost/BifrostRxHier.hpp>
+#include <gnuradio-4.0/bifrost/BifrostTxHier.hpp>
+#include <gnuradio-4.0/bifrost/SuperframeParser.hpp>
+#include <gnuradio-4.0/bifrost/detail/CryptoHelpers.hpp>
+#include <gnuradio-4.0/bifrost/detail/LdpcSuperframe.hpp>
+#include <gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp>
 
 #include <cmath>
 #include <cstddef>
@@ -25,19 +25,19 @@
 #include <string>
 #include <vector>
 
-#ifdef GR_SLEIPNIR4_HAVE_OPENSSL
+#ifdef GR_BIFROST4_HAVE_OPENSSL
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #endif
 
 using namespace boost::ut;
-using namespace gnuradio4::sleipnir;
-namespace sleipnir_detail = gnuradio4::sleipnir::detail;
+using namespace gnuradio4::bifrost;
+namespace bifrost_detail = gnuradio4::bifrost::detail;
 
 namespace {
 
-#ifdef GR_SLEIPNIR4_HAVE_OPENSSL
+#ifdef GR_BIFROST4_HAVE_OPENSSL
 struct TestKeys {
     std::filesystem::path dir;
     std::filesystem::path private_pem;
@@ -62,7 +62,7 @@ bool writePem(EVP_PKEY* pkey, const std::filesystem::path& priv, const std::file
 
 bool prepareKeys(TestKeys& keys, std::string_view callsign)
 {
-    keys.dir = std::filesystem::temp_directory_path() / "gr-sleipnir-qa-signed-format";
+    keys.dir = std::filesystem::temp_directory_path() / "gr-bifrost-qa-signed-format";
     std::filesystem::remove_all(keys.dir);
     std::filesystem::create_directories(keys.dir);
     keys.private_pem  = keys.dir / "tx.pem";
@@ -193,12 +193,12 @@ double rms(const std::vector<float>& x)
 
 const suite<"SignedNewFormat"> SignedNewFormatSuite = [] {
     "signed_tx_rx_passes_with_crc_and_ldpc"_test = [] {
-        if (!sleipnir_detail::cryptoBackendAvailable()) {
+        if (!bifrost_detail::cryptoBackendAvailable()) {
             std::cerr << "SKIP: OpenSSL crypto backend unavailable; signing tests skipped.\n";
             expect(true);
             return;
         }
-#ifndef GR_SLEIPNIR4_HAVE_OPENSSL
+#ifndef GR_BIFROST4_HAVE_OPENSSL
         expect(true);
         return;
 #else
@@ -208,8 +208,8 @@ const suite<"SignedNewFormat"> SignedNewFormatSuite = [] {
             return;
         }
 
-        constexpr int kFss = sleipnir_detail::kOpusFrameSamples;
-        SleipnirTxHier tx{gr::property_map{
+        constexpr int kFss = bifrost_detail::kOpusFrameSamples;
+        BifrostTxHier tx{gr::property_map{
             {"name", std::string("tx_signed_fmt")},
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 2},
@@ -227,7 +227,7 @@ const suite<"SignedNewFormat"> SignedNewFormatSuite = [] {
             {"public_key_store_path", keys.public_store.string()}}};
         parser.init(std::make_shared<gr::Sequence>());
 
-        SleipnirRxHier rx{gr::property_map{
+        BifrostRxHier rx{gr::property_map{
             {"name", std::string("rx_signed_fmt")},
             {"local_callsign", std::string("N0CALL")},
             {"require_signatures", true},
@@ -253,23 +253,23 @@ const suite<"SignedNewFormat"> SignedNewFormatSuite = [] {
         }
 
         const std::size_t coded_signed =
-            sleipnir_detail::kLdpcAuth64CodedBytes
-            + sleipnir_detail::VOICE_FRAMES_PER_SF * sleipnir_detail::kLdpcVoiceCodedBytes;
+            bifrost_detail::kLdpcAuth64CodedBytes
+            + bifrost_detail::VOICE_FRAMES_PER_SF * bifrost_detail::kLdpcVoiceCodedBytes;
         expect(pdu->size() == coded_signed) << "signed coded TX size " << pdu->size();
 
         std::vector<std::uint8_t> coded(pdu->data(), pdu->data() + pdu->size());
-        auto llrs = sleipnir_detail::bytesToHardLlrs(coded, coded.size() * 8UZ);
-        sleipnir_detail::SuperframeLdpcCodec codec;
-        auto decoded = sleipnir_detail::ldpcDecodeSuperframeLlrs(llrs, true, codec);
+        auto llrs = bifrost_detail::bytesToHardLlrs(coded, coded.size() * 8UZ);
+        bifrost_detail::SuperframeLdpcCodec codec;
+        auto decoded = bifrost_detail::ldpcDecodeSuperframeLlrs(llrs, true, codec);
         expect(decoded.all_ok) << "signed LDPC decode must succeed with no noise";
-        expect(decoded.frames.size() == sleipnir_detail::SIGNED_SUPERFRAME_SIZE);
-        expect(sleipnir_detail::VOICE_FRAME_SIZE == 48UZ);
-        const auto voice = sleipnir_detail::signedSuperframeVoiceBytes(decoded.frames);
-        expect(voice.size() == sleipnir_detail::VOICE_FRAMES_PER_SF * sleipnir_detail::VOICE_FRAME_SIZE);
-        for (std::size_t f = 0UZ; f < sleipnir_detail::VOICE_FRAMES_PER_SF; ++f) {
-            const auto frame = voice.subspan(f * sleipnir_detail::VOICE_FRAME_SIZE, sleipnir_detail::VOICE_FRAME_SIZE);
-            expect(sleipnir_detail::checkFrameCrc(frame)) << "decoded voice frame CRC must pass";
-            expect(frame[sleipnir_detail::FRAME_VERSION_OFFSET] == sleipnir_detail::FRAME_FORMAT_VERSION);
+        expect(decoded.frames.size() == bifrost_detail::SIGNED_SUPERFRAME_SIZE);
+        expect(bifrost_detail::VOICE_FRAME_SIZE == 48UZ);
+        const auto voice = bifrost_detail::signedSuperframeVoiceBytes(decoded.frames);
+        expect(voice.size() == bifrost_detail::VOICE_FRAMES_PER_SF * bifrost_detail::VOICE_FRAME_SIZE);
+        for (std::size_t f = 0UZ; f < bifrost_detail::VOICE_FRAMES_PER_SF; ++f) {
+            const auto frame = voice.subspan(f * bifrost_detail::VOICE_FRAME_SIZE, bifrost_detail::VOICE_FRAME_SIZE);
+            expect(bifrost_detail::checkFrameCrc(frame)) << "decoded voice frame CRC must pass";
+            expect(frame[bifrost_detail::FRAME_VERSION_OFFSET] == bifrost_detail::FRAME_FORMAT_VERSION);
         }
 
         parser.handleLdpcDecodedPdu(makePdu(decoded.frames));

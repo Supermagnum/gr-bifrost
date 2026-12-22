@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Frame-aware LDPC router for gr-sleipnir.
+Frame-aware LDPC router for gr-bifrost.
 
 Routes frames to appropriate FEC encoder/decoder based on frame number:
 - Frame 0: Authentication frame -> auth FEC block

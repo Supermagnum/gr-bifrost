@@ -1,13 +1,13 @@
-# gr-sleipnir TX Module - Quick Reference
+# gr-bifrost TX Module - Quick Reference
 
-Quick reference for the TX module. For complete documentation, see [examples/SLEIPNIR_TX_MODULE.md](../examples/SLEIPNIR_TX_MODULE.md).
+Quick reference for the TX module. For complete documentation, see [examples/BIFROST_TX_MODULE.md](../examples/BIFROST_TX_MODULE.md).
 
 ## Quick Start
 
 ```python
-from python.sleipnir_tx_hier import make_sleipnir_tx_hier
+from python.bifrost_tx_hier import make_bifrost_tx_hier
 
-tx = make_sleipnir_tx_hier(
+tx = make_bifrost_tx_hier(
     callsign="N0CALL",
     enable_signing=False,
     enable_encryption=False
@@ -16,8 +16,8 @@ tx = make_sleipnir_tx_hier(
 
 ## Key Components
 
-- **sleipnir_superframe_assembler.py** - Assembles superframes from Opus frames
-- **sleipnir_tx_hier.py** - Hierarchical block wrapper
+- **bifrost_superframe_assembler.py** - Assembles superframes from Opus frames
+- **bifrost_tx_hier.py** - Hierarchical block wrapper
 - **zmq_control_helper.py** - ZMQ control client
 
 ## Inputs
@@ -94,7 +94,7 @@ Receives text messages for transmission. Text messages are multiplexed into voic
 from gnuradio.gr import pmt
 
 # Create text message
-text_data = b"Hello from gr-sleipnir!"
+text_data = b"Hello from gr-bifrost!"
 text_pmt = pmt.init_u8vector(len(text_data), list(text_data))
 meta = pmt.make_dict()
 tx.message_port_pub(pmt.intern("text_in"), pmt.cons(meta, text_pmt))
@@ -108,4 +108,4 @@ tx.message_port_pub(pmt.intern("text_in"), pmt.cons(meta, text_pmt))
 
 **Frame Priority**: APRS > Text > Voice
 
-For detailed documentation, see [examples/SLEIPNIR_TX_MODULE.md](../examples/SLEIPNIR_TX_MODULE.md).
+For detailed documentation, see [examples/BIFROST_TX_MODULE.md](../examples/BIFROST_TX_MODULE.md).

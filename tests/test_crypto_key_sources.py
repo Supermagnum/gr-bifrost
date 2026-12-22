@@ -24,8 +24,8 @@ from gnuradio import gr, blocks
 from gnuradio.gr import sizeof_gr_complex, sizeof_float
 import pmt
 
-from python.sleipnir_tx_hier import make_sleipnir_tx_hier
-from python.sleipnir_rx_hier import make_sleipnir_rx_hier
+from python.bifrost_tx_hier import make_bifrost_tx_hier
+from python.bifrost_rx_hier import make_bifrost_rx_hier
 from python.crypto_helpers import load_private_key
 
 # Try to import gr-linux-crypto blocks
@@ -117,14 +117,14 @@ def test_kernel_keyring_path():
         mac_key = os.urandom(32)
         
         # Create test key in kernel keyring
-        key_description = "sleipnir:test:private_key"
+        key_description = "bifrost:test:private_key"
         if not create_test_keyring_key(private_pem, key_description):
             logger.warning("Could not create key in kernel keyring (may need permissions)")
             logger.info("Skipping kernel keyring test - keyring access may require root")
             return False
         
         # Create MAC key in keyring
-        mac_key_description = "sleipnir:test:mac_key"
+        mac_key_description = "bifrost:test:mac_key"
         create_test_keyring_key(mac_key, mac_key_description)
         
         logger.info("Test keys created in kernel keyring")
@@ -137,7 +137,7 @@ def test_kernel_keyring_path():
             )
             
             # Create TX block
-            tx = make_sleipnir_tx_hier(
+            tx = make_bifrost_tx_hier(
                 callsign="TESTTX",
                 enable_signing=True,
                 enable_encryption=True
@@ -213,7 +213,7 @@ def test_nitrokey_path():
             )
             
             # Create TX block
-            tx = make_sleipnir_tx_hier(
+            tx = make_bifrost_tx_hier(
                 callsign="TESTTX",
                 enable_signing=True,
                 enable_encryption=True
@@ -253,7 +253,7 @@ def test_mac_key_scenarios():
         logger.info("Test 1: Pre-shared key via message port")
         mac_key = os.urandom(32)
         
-        tx = make_sleipnir_tx_hier(
+        tx = make_bifrost_tx_hier(
             callsign="TESTTX",
             enable_encryption=True,
             mac_key=mac_key
@@ -279,14 +279,14 @@ def test_mac_key_scenarios():
         wrong_mac_key = os.urandom(32)
         
         # Create TX with correct key
-        tx = make_sleipnir_tx_hier(
+        tx = make_bifrost_tx_hier(
             callsign="TESTTX",
             enable_encryption=True,
             mac_key=correct_mac_key
         )
         
         # Create RX with wrong key
-        rx = make_sleipnir_rx_hier(
+        rx = make_bifrost_rx_hier(
             local_callsign="TESTRX",
             require_signatures=False
         )
@@ -309,7 +309,7 @@ def test_mac_key_scenarios():
         initial_key = os.urandom(32)
         rotated_key = os.urandom(32)
         
-        tx = make_sleipnir_tx_hier(
+        tx = make_bifrost_tx_hier(
             callsign="TESTTX",
             enable_encryption=True,
             mac_key=initial_key
@@ -358,7 +358,7 @@ def test_security_validation():
         logger.info("Test 1: Unsigned frame rejected when signing enabled")
         private_key, public_key, private_pem, public_pem = generate_test_key_pair()
         
-        rx = make_sleipnir_rx_hier(
+        rx = make_bifrost_rx_hier(
             local_callsign="TESTRX",
             require_signatures=True
         )
@@ -386,7 +386,7 @@ def test_security_validation():
         tx_key1, pub_key1, tx_key1_pem, pub_pem1 = generate_test_key_pair()
         tx_key2, pub_key2, tx_key2_pem, pub_pem2 = generate_test_key_pair()
         
-        tx = make_sleipnir_tx_hier(
+        tx = make_bifrost_tx_hier(
             callsign="TESTTX",
             enable_signing=True,
             private_key_path=None  # Will use key_source
@@ -401,7 +401,7 @@ def test_security_validation():
             tx.handle_key_source_msg(tx_key_msg)
         
         # Load wrong public key (key2) to RX
-        rx = make_sleipnir_rx_hier(
+        rx = make_bifrost_rx_hier(
             local_callsign="TESTRX",
             require_signatures=True
         )
@@ -422,13 +422,13 @@ def test_security_validation():
         correct_mac = os.urandom(32)
         wrong_mac = os.urandom(32)
         
-        tx = make_sleipnir_tx_hier(
+        tx = make_bifrost_tx_hier(
             callsign="TESTTX",
             enable_encryption=True,
             mac_key=correct_mac
         )
         
-        rx = make_sleipnir_rx_hier(
+        rx = make_bifrost_rx_hier(
             local_callsign="TESTRX",
             require_signatures=False
         )
@@ -450,7 +450,7 @@ def test_security_validation():
         # This would require analyzing transmitted signal for plaintext patterns
         # For now, verify that encryption is enabled
         mac_key = os.urandom(32)
-        tx = make_sleipnir_tx_hier(
+        tx = make_bifrost_tx_hier(
             callsign="TESTTX",
             enable_encryption=True,
             mac_key=mac_key
@@ -480,16 +480,16 @@ def test_mac_key_forwarding():
     logger.info("=" * 60)
     
     try:
-        from python.sleipnir_superframe_assembler import sleipnir_superframe_assembler
+        from python.bifrost_superframe_assembler import bifrost_superframe_assembler
         
         # Create TX hierarchical block
-        tx = make_sleipnir_tx_hier(
+        tx = make_bifrost_tx_hier(
             callsign="TESTTX",
             enable_encryption=True
         )
         
         # Create assembler to test ctrl message reception
-        assembler = sleipnir_superframe_assembler(
+        assembler = bifrost_superframe_assembler(
             callsign="TESTTX",
             enable_encryption=True
         )
@@ -581,11 +581,11 @@ def test_key_update_timing():
     logger.info("=" * 60)
     
     try:
-        from python.sleipnir_superframe_assembler import sleipnir_superframe_assembler
+        from python.bifrost_superframe_assembler import bifrost_superframe_assembler
         
         # Create assembler with initial key
         initial_key = os.urandom(32)
-        assembler = sleipnir_superframe_assembler(
+        assembler = bifrost_superframe_assembler(
             callsign="TESTTX",
             enable_encryption=True,
             mac_key=initial_key
@@ -638,9 +638,9 @@ def test_invalid_key_handling():
     }
     
     try:
-        from python.sleipnir_superframe_assembler import sleipnir_superframe_assembler
+        from python.bifrost_superframe_assembler import bifrost_superframe_assembler
         
-        assembler = sleipnir_superframe_assembler(
+        assembler = bifrost_superframe_assembler(
             callsign="TESTTX",
             enable_encryption=True
         )
@@ -721,9 +721,9 @@ def test_message_port_saturation():
     logger.info("=" * 60)
     
     try:
-        from python.sleipnir_superframe_assembler import sleipnir_superframe_assembler
+        from python.bifrost_superframe_assembler import bifrost_superframe_assembler
         
-        assembler = sleipnir_superframe_assembler(
+        assembler = bifrost_superframe_assembler(
             callsign="TESTTX",
             enable_encryption=True
         )
@@ -764,9 +764,9 @@ def test_ctrl_multiplexing():
     logger.info("=" * 60)
     
     try:
-        from python.sleipnir_superframe_assembler import sleipnir_superframe_assembler
+        from python.bifrost_superframe_assembler import bifrost_superframe_assembler
         
-        assembler = sleipnir_superframe_assembler(
+        assembler = bifrost_superframe_assembler(
             callsign="TESTTX",
             enable_signing=False,
             enable_encryption=False

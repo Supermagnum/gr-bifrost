@@ -1,10 +1,10 @@
-# Contributing to gr-sleipnir
+# Contributing to gr-bifrost
 
-Thank you for your interest in contributing to gr-sleipnir! This document outlines the coding guidelines and contribution process.
+Thank you for your interest in contributing to gr-bifrost! This document outlines the coding guidelines and contribution process.
 
 ## Coding Guidelines
 
-gr-sleipnir follows the [GNU Radio coding guidelines](https://deepwiki.com/gnuradio/gnuradio/7-development-and-contributing#coding-guidelines).
+gr-bifrost follows the [GNU Radio coding guidelines](https://deepwiki.com/gnuradio/gnuradio/7-development-and-contributing#coding-guidelines).
 
 ### Python Coding Style
 
@@ -55,7 +55,7 @@ preventing GRC from finding the blocks after installation.
 ```
 grc: Add block definitions for TX/RX hierarchical blocks
 
-Created .block.yml files for sleipnir_tx_hier and sleipnir_rx_hier
+Created .block.yml files for bifrost_tx_hier and bifrost_rx_hier
 to enable GRC integration.
 ```
 

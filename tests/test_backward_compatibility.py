@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from python.superframe_controller import SuperframeController
-from python.sleipnir_superframe_parser import make_sleipnir_superframe_parser
+from python.bifrost_superframe_parser import make_bifrost_superframe_parser
 import pmt
 
 
@@ -67,7 +67,7 @@ def test_backward_compatibility():
     
     # Test 3: Parser handling unsigned message
     print("\nTest 3: Parser handling unsigned message")
-    parser = make_sleipnir_superframe_parser(
+    parser = make_bifrost_superframe_parser(
         local_callsign="TEST",
         require_signatures=False  # Accept unsigned
     )
@@ -88,7 +88,7 @@ def test_backward_compatibility():
     
     # Test 4: Parser rejecting unsigned (require_signatures=True)
     print("\nTest 4: Parser rejecting unsigned (require_signatures=True)")
-    parser_strict = make_sleipnir_superframe_parser(
+    parser_strict = make_bifrost_superframe_parser(
         local_callsign="TEST",
         require_signatures=True  # Reject unsigned
     )

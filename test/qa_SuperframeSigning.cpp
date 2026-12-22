@@ -8,14 +8,14 @@
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/Value.hpp>
 
-#include <gnuradio-4.0/sleipnir/SleipnirRxHier.hpp>
-#include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
-#include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
-#include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
-#include <gnuradio-4.0/sleipnir/detail/CryptoHelpers.hpp>
-#include <gnuradio-4.0/sleipnir/detail/LdpcSuperframe.hpp>
-#include <gnuradio-4.0/sleipnir/detail/OpusVoiceCodec.hpp>
-#include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
+#include <gnuradio-4.0/bifrost/BifrostRxHier.hpp>
+#include <gnuradio-4.0/bifrost/BifrostTxHier.hpp>
+#include <gnuradio-4.0/bifrost/SuperframeAssembler.hpp>
+#include <gnuradio-4.0/bifrost/SuperframeParser.hpp>
+#include <gnuradio-4.0/bifrost/detail/CryptoHelpers.hpp>
+#include <gnuradio-4.0/bifrost/detail/LdpcSuperframe.hpp>
+#include <gnuradio-4.0/bifrost/detail/OpusVoiceCodec.hpp>
+#include <gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp>
 
 #include <cmath>
 #include <cstddef>
@@ -27,23 +27,23 @@
 #include <string>
 #include <vector>
 
-#ifdef GR_SLEIPNIR4_HAVE_OPENSSL
+#ifdef GR_BIFROST4_HAVE_OPENSSL
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #endif
 
 using namespace boost::ut;
-using namespace gnuradio4::sleipnir;
-namespace sleipnir_detail = gnuradio4::sleipnir::detail;
+using namespace gnuradio4::bifrost;
+namespace bifrost_detail = gnuradio4::bifrost::detail;
 
 namespace {
 
 std::vector<std::uint8_t> decodeCodedPdu(std::span<const std::uint8_t> coded, bool signed_sf)
 {
-    sleipnir_detail::SuperframeLdpcCodec codec;
-    auto llrs = sleipnir_detail::bytesToHardLlrs(coded, coded.size() * 8UZ);
-    return sleipnir_detail::ldpcDecodeSuperframeLlrs(llrs, signed_sf, codec).frames;
+    bifrost_detail::SuperframeLdpcCodec codec;
+    auto llrs = bifrost_detail::bytesToHardLlrs(coded, coded.size() * 8UZ);
+    return bifrost_detail::ldpcDecodeSuperframeLlrs(llrs, signed_sf, codec).frames;
 }
 
 gr::Message makePdu(std::vector<std::uint8_t> data)
@@ -105,7 +105,7 @@ std::vector<float> tone(std::size_t n, float freq_hz = 440.0F)
     std::vector<float> audio(n);
     for (std::size_t i = 0UZ; i < n; ++i) {
         audio[i] = 0.3F * std::sin(2.0F * 3.14159265F * freq_hz * static_cast<float>(i)
-                                   / static_cast<float>(sleipnir_detail::kOpusSampleRateHz));
+                                   / static_cast<float>(bifrost_detail::kOpusSampleRateHz));
     }
     return audio;
 }
@@ -128,7 +128,7 @@ struct TestKeys {
     std::filesystem::path public_store;
 };
 
-#ifdef GR_SLEIPNIR4_HAVE_OPENSSL
+#ifdef GR_BIFROST4_HAVE_OPENSSL
 bool writePemPrivate(EVP_PKEY* pkey, const std::filesystem::path& path)
 {
     BIO* bio = BIO_new_file(path.string().c_str(), "w");
@@ -181,11 +181,11 @@ bool generateBrainpoolKey(TestKeys& keys, std::string_view callsign)
 
 bool prepareKeys(TestKeys& keys, std::string_view callsign)
 {
-    if (!sleipnir_detail::cryptoBackendAvailable()) {
+    if (!bifrost_detail::cryptoBackendAvailable()) {
         return false;
     }
-#ifdef GR_SLEIPNIR4_HAVE_OPENSSL
-    keys.dir         = std::filesystem::temp_directory_path() / "gr_sleipnir_qa_signing";
+#ifdef GR_BIFROST4_HAVE_OPENSSL
+    keys.dir         = std::filesystem::temp_directory_path() / "gr_bifrost_qa_signing";
     keys.public_store = keys.dir / "pub";
     keys.private_pem  = keys.dir / "private.pem";
     std::error_code ec;
@@ -212,7 +212,7 @@ void cleanupKeys(const TestKeys& keys)
 const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
 
     "signed_assembler_prepends_64_byte_auth_frame"_test = [] {
-        if (!sleipnir_detail::cryptoBackendAvailable()) {
+        if (!bifrost_detail::cryptoBackendAvailable()) {
             std::cerr << "SKIP: OpenSSL crypto backend unavailable; signing tests skipped.\n";
             expect(true);
             return;
@@ -241,14 +241,14 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
         const auto* pdu = firstPduFromSink(sink);
         expect(pdu != nullptr);
         if (pdu) {
-            expect(pdu->size() == sleipnir_detail::SIGNED_SUPERFRAME_SIZE)
+            expect(pdu->size() == bifrost_detail::SIGNED_SUPERFRAME_SIZE)
                 << "signed superframe must be 64 + 24*48 bytes, got " << pdu->size();
-            expect(sleipnir_detail::looksLikeSignedSuperframe(
+            expect(bifrost_detail::looksLikeSignedSuperframe(
                 std::span<const std::uint8_t>(pdu->data(), pdu->size())));
-            expect(!sleipnir_detail::isSyncFrame(std::span<const std::uint8_t>(pdu->data(), pdu->size())))
+            expect(!bifrost_detail::isSyncFrame(std::span<const std::uint8_t>(pdu->data(), pdu->size())))
                 << "sync frames must not be inserted when signing is enabled";
             bool any_sig = false;
-            for (std::size_t i = 0UZ; i < sleipnir_detail::AUTH_FRAME_SIZE; ++i) {
+            for (std::size_t i = 0UZ; i < bifrost_detail::AUTH_FRAME_SIZE; ++i) {
                 if ((*pdu)[i] != 0U) {
                     any_sig = true;
                     break;
@@ -260,7 +260,7 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
     };
 
     "signed_tx_rx_valid_signature_accepted"_test = [] {
-        if (!sleipnir_detail::cryptoBackendAvailable()) {
+        if (!bifrost_detail::cryptoBackendAvailable()) {
             std::cerr << "SKIP: OpenSSL crypto backend unavailable; signing tests skipped.\n";
             expect(true);
             return;
@@ -271,8 +271,8 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
             return;
         }
 
-        constexpr int kFss = sleipnir_detail::kOpusFrameSamples;
-        SleipnirTxHier tx{gr::property_map{
+        constexpr int kFss = bifrost_detail::kOpusFrameSamples;
+        BifrostTxHier tx{gr::property_map{
             {"name", std::string("tx_signed")},
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 2},
@@ -290,7 +290,7 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
             {"public_key_store_path", keys.public_store.string()}}};
         parser.init(std::make_shared<gr::Sequence>());
 
-        SleipnirRxHier rx{gr::property_map{
+        BifrostRxHier rx{gr::property_map{
             {"name", std::string("rx_signed")},
             {"local_callsign", std::string("N0CALL")},
             {"require_signatures", true},
@@ -315,8 +315,8 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
             return;
         }
         const std::size_t coded_signed =
-            sleipnir_detail::kLdpcAuth64CodedBytes
-            + sleipnir_detail::VOICE_FRAMES_PER_SF * sleipnir_detail::kLdpcVoiceCodedBytes;
+            bifrost_detail::kLdpcAuth64CodedBytes
+            + bifrost_detail::VOICE_FRAMES_PER_SF * bifrost_detail::kLdpcVoiceCodedBytes;
         expect(pdu->size() == coded_signed)
             << "signed TX PDU size " << pdu->size();
 
@@ -328,7 +328,7 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
         const auto* opus_out = firstPduFromSink(opus_sink);
         expect(opus_out != nullptr) << "valid signature must be accepted and Opus emitted";
         if (opus_out) {
-            expect(opus_out->size() == 24UZ * sleipnir_detail::OPUS_STORED_BYTES);
+            expect(opus_out->size() == 24UZ * bifrost_detail::OPUS_STORED_BYTES);
         }
         bool parser_sig = false;
         expect(readSignatureValid(parser_status, parser_sig));
@@ -345,7 +345,7 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
     };
 
     "signed_tx_rx_tampered_superframe_rejected"_test = [] {
-        if (!sleipnir_detail::cryptoBackendAvailable()) {
+        if (!bifrost_detail::cryptoBackendAvailable()) {
             std::cerr << "SKIP: OpenSSL crypto backend unavailable; signing tests skipped.\n";
             expect(true);
             return;
@@ -372,7 +372,7 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
             {"public_key_store_path", keys.public_store.string()}}};
         parser.init(std::make_shared<gr::Sequence>());
 
-        SleipnirRxHier rx{gr::property_map{
+        BifrostRxHier rx{gr::property_map{
             {"name", std::string("rx_tamper")},
             {"local_callsign", std::string("N0CALL")},
             {"require_signatures", true},
@@ -397,9 +397,9 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
         }
 
         std::vector<std::uint8_t> tampered(pdu->data(), pdu->data() + pdu->size());
-        expect(tampered.size() == sleipnir_detail::SIGNED_SUPERFRAME_SIZE);
+        expect(tampered.size() == bifrost_detail::SIGNED_SUPERFRAME_SIZE);
         // Flip one Opus payload byte in the first voice frame (after the auth frame).
-        tampered[sleipnir_detail::AUTH_FRAME_SIZE + 1UZ] ^= 0xFFU;
+        tampered[bifrost_detail::AUTH_FRAME_SIZE + 1UZ] ^= 0xFFU;
 
         parser.handleLdpcDecodedPdu(makePdu(tampered));
         rx.handleLdpcDecodedPdu(makePdu(tampered));
@@ -432,8 +432,8 @@ const suite<"SuperframeSigning"> SuperframeSigningSuite = [] {
         expect(parser.opus_frames_out.connect(opus_sink).has_value());
         expect(parser.status_out.connect(status_sink).has_value());
 
-        std::vector<std::uint8_t> opus(24UZ * sleipnir_detail::OPUS_BYTES_PER_FRAME, 0x11U);
-        auto unsigned_sf = sleipnir_detail::assembleFrames(
+        std::vector<std::uint8_t> opus(24UZ * bifrost_detail::OPUS_BYTES_PER_FRAME, 0x11U);
+        auto unsigned_sf = bifrost_detail::assembleFrames(
             std::span<const std::uint8_t>(opus), "N0CALL", false, 0U);
         parser.handleLdpcDecodedPdu(makePdu(std::move(unsigned_sf)));
 

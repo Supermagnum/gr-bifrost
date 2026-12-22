@@ -1,4 +1,4 @@
-# gr-sleipnir ITU VHF Channel Test Summary
+# gr-bifrost ITU VHF Channel Test Summary
 ## Rubber duck antenna, handheld operation
 ## Channel: ITU-R M.1225 QPSK symbols, Quality: ITU-T P.862 PESQ on Opus PCM
 

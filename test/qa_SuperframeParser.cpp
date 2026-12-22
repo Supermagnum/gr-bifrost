@@ -8,10 +8,10 @@
 #include <gnuradio-4.0/Tensor.hpp>
 #include <gnuradio-4.0/Value.hpp>
 
-#include <gnuradio-4.0/sleipnir/SuperframeAssembler.hpp>
-#include <gnuradio-4.0/sleipnir/SuperframeParser.hpp>
-#include <gnuradio-4.0/sleipnir/detail/FrameSync.hpp>
-#include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
+#include <gnuradio-4.0/bifrost/SuperframeAssembler.hpp>
+#include <gnuradio-4.0/bifrost/SuperframeParser.hpp>
+#include <gnuradio-4.0/bifrost/detail/FrameSync.hpp>
+#include <gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -20,8 +20,8 @@
 #include <vector>
 
 using namespace boost::ut;
-using namespace gnuradio4::sleipnir;
-namespace sleipnir_detail = gnuradio4::sleipnir::detail;
+using namespace gnuradio4::bifrost;
+namespace bifrost_detail = gnuradio4::bifrost::detail;
 
 namespace {
 
@@ -111,16 +111,16 @@ bool readStatusFromSink(gr::MsgPortIn& sink, float& fer_out, bool& sync_out,
 // Build a valid superframe payload (24 voice frames, no sync).
 std::vector<std::uint8_t> buildValidSuperframePayload(std::string_view callsign = "N0CALL")
 {
-    std::vector<std::uint8_t> opus(24UZ * sleipnir_detail::OPUS_BYTES_PER_FRAME, 0xAAU);
-    return sleipnir_detail::assembleFrames(std::span<const std::uint8_t>(opus), callsign,
+    std::vector<std::uint8_t> opus(24UZ * bifrost_detail::OPUS_BYTES_PER_FRAME, 0xAAU);
+    return bifrost_detail::assembleFrames(std::span<const std::uint8_t>(opus), callsign,
                                   false, 0U);
 }
 
 // Build a valid superframe with a sync frame prepended.
 std::vector<std::uint8_t> buildSyncSuperframePayload()
 {
-    std::vector<std::uint8_t> opus(24UZ * sleipnir_detail::OPUS_BYTES_PER_FRAME, 0xBBU);
-    return sleipnir_detail::assembleFrames(std::span<const std::uint8_t>(opus), "N0CALL",
+    std::vector<std::uint8_t> opus(24UZ * bifrost_detail::OPUS_BYTES_PER_FRAME, 0xBBU);
+    return bifrost_detail::assembleFrames(std::span<const std::uint8_t>(opus), "N0CALL",
                                   true, 0U);
 }
 
@@ -189,7 +189,7 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
 
         // Build a payload where all frames have byte 0 set to an invalid type.
         const std::size_t n_frames = 5UZ;
-        std::vector<std::uint8_t> corrupt(n_frames * sleipnir_detail::VOICE_FRAME_SIZE, 0xFFU);
+        std::vector<std::uint8_t> corrupt(n_frames * bifrost_detail::VOICE_FRAME_SIZE, 0xFFU);
         // 0xFF as the first byte means FRAME_TYPE_SYNC (isSyncFrame only triggers on
         // the full 8-byte pattern) — or rather it won't match FRAME_TYPE_VOICE (0x00).
         // Make sure the sync pattern is NOT present so they are treated as errors.
@@ -220,15 +220,15 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
         // Send 4 valid voice frames
         {
             const std::size_t n = 4UZ;
-            std::vector<std::uint8_t> valid_frames(n * sleipnir_detail::VOICE_FRAME_SIZE, 0U);
+            std::vector<std::uint8_t> valid_frames(n * bifrost_detail::VOICE_FRAME_SIZE, 0U);
             // Frame type 0x00 at byte 0 of each frame
             for (std::size_t i = 0UZ; i < n; ++i) {
                 auto frame = std::span<std::uint8_t>(
-                    valid_frames.data() + i * sleipnir_detail::VOICE_FRAME_SIZE,
-                    sleipnir_detail::VOICE_FRAME_SIZE);
-                frame[0] = sleipnir_detail::FRAME_TYPE_VOICE;
-                frame[sleipnir_detail::FRAME_VERSION_OFFSET] = sleipnir_detail::FRAME_FORMAT_VERSION;
-                sleipnir_detail::appendFrameCrc(frame);
+                    valid_frames.data() + i * bifrost_detail::VOICE_FRAME_SIZE,
+                    bifrost_detail::VOICE_FRAME_SIZE);
+                frame[0] = bifrost_detail::FRAME_TYPE_VOICE;
+                frame[bifrost_detail::FRAME_VERSION_OFFSET] = bifrost_detail::FRAME_FORMAT_VERSION;
+                bifrost_detail::appendFrameCrc(frame);
             }
             parser.handleLdpcDecodedPdu(makePdu(valid_frames));
             // Drain the status message
@@ -242,7 +242,7 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
 
         // Send 2 corrupted frames (type != 0x00, not sync pattern)
         {
-            std::vector<std::uint8_t> bad_frames(2UZ * sleipnir_detail::VOICE_FRAME_SIZE, 0x42U);
+            std::vector<std::uint8_t> bad_frames(2UZ * bifrost_detail::VOICE_FRAME_SIZE, 0x42U);
             parser.handleLdpcDecodedPdu(makePdu(bad_frames));
         }
 
@@ -319,7 +319,7 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
             // The first byte of each stored opus_in frame (index 0, 40, 80, ...)
             // maps to stored bytes [1-39] i.e. opus_in[frame * 40 + 0] to [+ 38].
             // Verify at least that non-zero Opus data was recovered.
-            expect(opus_out->size() == 24UZ * sleipnir_detail::OPUS_STORED_BYTES)
+            expect(opus_out->size() == 24UZ * bifrost_detail::OPUS_STORED_BYTES)
                 << "expected 24 * 39 = 936 recovered Opus bytes";
         }
     };
@@ -341,7 +341,7 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
         std::vector<std::uint8_t> misaligned(7UZ, 0x5AU); // leading garbage
         misaligned.insert(misaligned.end(), aligned.begin(), aligned.end());
 
-        const auto hit = sleipnir_detail::correlateSyncWord(std::span<const std::uint8_t>(misaligned));
+        const auto hit = bifrost_detail::correlateSyncWord(std::span<const std::uint8_t>(misaligned));
         expect(hit.has_value() && *hit == 7UZ) << "correlator must find the sync word after 7 garbage bytes";
 
         parser.handleLdpcDecodedPdu(makePdu(std::move(misaligned)));
@@ -356,7 +356,7 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
         const auto* opus_out = firstPduFromSink(opus_sink);
         expect(opus_out != nullptr) << "parser must recover Opus bytes after realignment";
         if (opus_out) {
-            expect(opus_out->size() == 24UZ * sleipnir_detail::OPUS_STORED_BYTES)
+            expect(opus_out->size() == 24UZ * bifrost_detail::OPUS_STORED_BYTES)
                 << "expected 24 recovered voice frames after realignment";
         }
     };
@@ -383,7 +383,7 @@ const suite<"SuperframeParser"> SuperframeParserSuite = [] {
         }
 
         // Three invalid frames drop lock, then a new sync superframe restores it.
-        std::vector<std::uint8_t> lost(3UZ * sleipnir_detail::VOICE_FRAME_SIZE, 0x42U);
+        std::vector<std::uint8_t> lost(3UZ * bifrost_detail::VOICE_FRAME_SIZE, 0x42U);
         parser.handleLdpcDecodedPdu(makePdu(lost));
         expect(readStatusFromSink(status_sink, fer, sync, errs, total));
         if (opus_sink.streamReader().available() > 0UZ) {

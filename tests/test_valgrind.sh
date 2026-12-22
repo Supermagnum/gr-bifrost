@@ -1,5 +1,5 @@
 #!/bin/bash
-# Valgrind memory leak detection script for gr-sleipnir tests
+# Valgrind memory leak detection script for gr-bifrost tests
 
 set -e
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Cryptographic helpers for gr-sleipnir superframe.
+Cryptographic helpers for gr-bifrost superframe.
 
 Provides ECDSA signature generation (BrainpoolP256r1) and
 ChaCha20-Poly1305 MAC computation.

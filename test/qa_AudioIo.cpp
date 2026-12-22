@@ -4,10 +4,10 @@
 #include <gnuradio-4.0/Block.hpp>
 #include <gnuradio-4.0/Sequence.hpp>
 
-#include <gnuradio-4.0/sleipnir/AudioIo.hpp>
-#include <gnuradio-4.0/sleipnir/SleipnirRxHier.hpp>
-#include <gnuradio-4.0/sleipnir/SleipnirTxHier.hpp>
-#include <gnuradio-4.0/sleipnir/detail/SleipnirFrameFormat.hpp>
+#include <gnuradio-4.0/bifrost/AudioIo.hpp>
+#include <gnuradio-4.0/bifrost/BifrostRxHier.hpp>
+#include <gnuradio-4.0/bifrost/BifrostTxHier.hpp>
+#include <gnuradio-4.0/bifrost/detail/BifrostFrameFormat.hpp>
 
 #include <cmath>
 #include <cstddef>
@@ -17,8 +17,8 @@
 #include <vector>
 
 using namespace boost::ut;
-using namespace gnuradio4::sleipnir;
-namespace sleipnir_detail = gnuradio4::sleipnir::detail;
+using namespace gnuradio4::bifrost;
+namespace bifrost_detail = gnuradio4::bifrost::detail;
 
 namespace {
 
@@ -45,7 +45,7 @@ double rms(const std::vector<float>& x)
 const suite<"AudioIo"> AudioIoSuite = [] {
 
     "wav_file_sink_then_source_roundtrip"_test = [] {
-        const auto path = (std::filesystem::temp_directory_path() / "sleipnir_qa_audioio.wav").string();
+        const auto path = (std::filesystem::temp_directory_path() / "bifrost_qa_audioio.wav").string();
         std::filesystem::remove(path);
 
         WavAudioSink sink{gr::property_map{
@@ -82,10 +82,10 @@ const suite<"AudioIo"> AudioIoSuite = [] {
     };
 
     "file_path_feeds_tx_hier"_test = [] {
-        const auto path = (std::filesystem::temp_directory_path() / "sleipnir_qa_tx_in.wav").string();
+        const auto path = (std::filesystem::temp_directory_path() / "bifrost_qa_tx_in.wav").string();
         std::filesystem::remove(path);
 
-        constexpr int kFss = sleipnir_detail::kOpusFrameSamples;
+        constexpr int kFss = bifrost_detail::kOpusFrameSamples;
         auto          audio = tone(static_cast<std::size_t>(2 * kFss));
 
         WavAudioSink sink{gr::property_map{
@@ -104,7 +104,7 @@ const suite<"AudioIo"> AudioIoSuite = [] {
         src.start();
         expect(src._samples.size() == audio.size());
 
-        SleipnirTxHier tx{gr::property_map{
+        BifrostTxHier tx{gr::property_map{
             {"name", std::string("tx_from_file")},
             {"callsign", std::string("N0CALL")},
             {"frames_per_superframe", 2},
@@ -120,7 +120,7 @@ const suite<"AudioIo"> AudioIoSuite = [] {
         std::filesystem::remove(path);
     };
 
-#ifdef GR_SLEIPNIR4_HAVE_ALSA
+#ifdef GR_BIFROST4_HAVE_ALSA
     "alsa_devices_open_or_skip_if_busy"_test = [] {
         AlsaAudioSource cap{gr::property_map{
             {"name", std::string("alsa_src")},

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Metrics Collector for gr-sleipnir Test Suite
+Metrics Collector for gr-bifrost Test Suite
 
 Collects and aggregates metrics from test runs.
 """

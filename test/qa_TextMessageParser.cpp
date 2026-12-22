@@ -9,9 +9,9 @@
 
 #include <memory_resource>
 
-#include <gnuradio-4.0/sleipnir/TextMessageAssembler.hpp>
-#include <gnuradio-4.0/sleipnir/TextMessageParser.hpp>
-#include <gnuradio-4.0/sleipnir/detail/TextFrameFormat.hpp>
+#include <gnuradio-4.0/bifrost/TextMessageAssembler.hpp>
+#include <gnuradio-4.0/bifrost/TextMessageParser.hpp>
+#include <gnuradio-4.0/bifrost/detail/TextFrameFormat.hpp>
 
 #include <algorithm>
 #include <array>
@@ -26,8 +26,8 @@
 #include <vector>
 
 using namespace boost::ut;
-using namespace gnuradio4::sleipnir;
-namespace dtl = gnuradio4::sleipnir::detail;
+using namespace gnuradio4::bifrost;
+namespace dtl = gnuradio4::bifrost::detail;
 
 namespace {
 

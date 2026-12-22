@@ -45,8 +45,8 @@ blocks:
     coordinate: [200, 12]
     rotation: 0
     state: enabled
-- name: sleipnir_decoder_0
-  id: sleipnir_decoder
+- name: bifrost_decoder_0
+  id: bifrost_decoder
   parameters:
     affinity: ''
     alias: ''
@@ -64,8 +64,8 @@ blocks:
     coordinate: [528, 128.0]
     rotation: 0
     state: enabled
-- name: sleipnir_deframer_0
-  id: sleipnir_deframer
+- name: bifrost_deframer_0
+  id: bifrost_deframer
   parameters:
     affinity: ''
     alias: ''
@@ -84,8 +84,8 @@ blocks:
     coordinate: [200, 296.0]
     rotation: 0
     state: enabled
-- name: sleipnir_encoder_0
-  id: sleipnir_encoder
+- name: bifrost_encoder_0
+  id: bifrost_encoder
   parameters:
     affinity: ''
     alias: ''
@@ -102,8 +102,8 @@ blocks:
     coordinate: [528, 248.0]
     rotation: 0
     state: enabled
-- name: sleipnir_framer_0
-  id: sleipnir_framer
+- name: bifrost_framer_0
+  id: bifrost_framer
   parameters:
     affinity: ''
     alias: ''
@@ -124,8 +124,8 @@ blocks:
     coordinate: [192, 128.0]
     rotation: 0
     state: enabled
-- name: sleipnir_rx_hier_0
-  id: sleipnir_rx_hier
+- name: bifrost_rx_hier_0
+  id: bifrost_rx_hier
   parameters:
     affinity: ''
     alias: ''
@@ -150,8 +150,8 @@ blocks:
     coordinate: [512, 356.0]
     rotation: 0
     state: enabled
-- name: sleipnir_tx_hier_0
-  id: sleipnir_tx_hier
+- name: bifrost_tx_hier_0
+  id: bifrost_tx_hier
   parameters:
     affinity: ''
     alias: ''

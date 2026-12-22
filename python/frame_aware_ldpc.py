@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Frame-aware LDPC encoder/decoder for gr-sleipnir superframe structure.
+Frame-aware LDPC encoder/decoder for gr-bifrost superframe structure.
 
 Switches between LDPC matrices based on frame number:
 - Frame 0: Authentication frame (rate 1/3, 1536 bits output, 512 bits input = 64 bytes)

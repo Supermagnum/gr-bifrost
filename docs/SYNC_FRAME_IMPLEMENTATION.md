@@ -1,6 +1,6 @@
 # Sync Frame Implementation
 
-This document describes the implementation of periodic sync frames for receiver acquisition in gr-sleipnir.
+This document describes the implementation of periodic sync frames for receiver acquisition in gr-bifrost.
 
 ## Overview
 
@@ -10,7 +10,7 @@ Periodic sync frames are inserted into the superframe stream to aid receiver acq
 
 ### TX Side: Sync Frame Generation
 
-**File**: `python/sleipnir_superframe_assembler.py`
+**File**: `python/bifrost_superframe_assembler.py`
 
 **Features**:
 - Inserts sync frame every N superframes (configurable, default: 5)
@@ -39,7 +39,7 @@ See `docs/FRAME_FORMAT.md` for the current layout. The previous 49-byte layout w
 
 **Usage**:
 ```python
-assembler = make_sleipnir_superframe_assembler(
+assembler = make_bifrost_superframe_assembler(
     callsign="N0CALL",
     enable_signing=False,  # Sync frames only when signing disabled
     enable_encryption=True,  # Enable encryption for sync frames
@@ -51,7 +51,7 @@ assembler = make_sleipnir_superframe_assembler(
 
 ### RX Side: Sync Frame Detection
 
-**File**: `python/sleipnir_superframe_parser.py`
+**File**: `python/bifrost_superframe_parser.py`
 
 **Features**:
 - Detects sync frames by pattern matching
@@ -79,7 +79,7 @@ assembler = make_sleipnir_superframe_assembler(
 
 **Usage**:
 ```python
-parser = make_sleipnir_superframe_parser(
+parser = make_bifrost_superframe_parser(
     local_callsign="N0CALL",
     enable_sync_detection=True,
     mac_key=mac_key  # Required for MAC verification and decryption
@@ -148,10 +148,10 @@ status = {
 ### Test Sync Frame Generation
 
 ```python
-from python.sleipnir_superframe_assembler import make_sleipnir_superframe_assembler
+from python.bifrost_superframe_assembler import make_bifrost_superframe_assembler
 
 # Create assembler with sync frames enabled
-assembler = make_sleipnir_superframe_assembler(
+assembler = make_bifrost_superframe_assembler(
     callsign="TEST",
     enable_signing=False,
     enable_sync_frames=True,
@@ -165,10 +165,10 @@ assembler = make_sleipnir_superframe_assembler(
 ### Test Sync Frame Detection
 
 ```python
-from python.sleipnir_superframe_parser import make_sleipnir_superframe_parser
+from python.bifrost_superframe_parser import make_bifrost_superframe_parser
 
 # Create parser with sync detection enabled
-parser = make_sleipnir_superframe_parser(
+parser = make_bifrost_superframe_parser(
     local_callsign="TEST",
     enable_sync_detection=True
 )

@@ -1,6 +1,6 @@
 # Crypto Block Wiring Guide
 
-This document shows how to wire gr-linux-crypto and gr-nacl blocks into the gr-sleipnir TX/RX signal flow.
+This document shows how to wire gr-linux-crypto and gr-nacl blocks into the gr-bifrost TX/RX signal flow.
 
 ## TX Signal Flow with Crypto Blocks
 
@@ -13,7 +13,7 @@ Audio Input (float32, 8 kHz)
     ↓
 [PDU: Opus frames, 24 frames × 40 bytes]
     ↓
-[sleipnir] Superframe Assembler
+[bifrost] Superframe Assembler
     ├─ Collects 24 Opus frames
     ├─ Builds superframe data (960 bytes)
     └─ Outputs frame payloads
@@ -48,7 +48,7 @@ Audio Input (float32, 8 kHz)
     ↓
 [PDU: Frame payloads, 25 frames]
     ↓
-[sleipnir] Frame-Aware LDPC Encoder
+[bifrost] Frame-Aware LDPC Encoder
     ├─ Frame 0: Auth matrix (rate 1/3)
     │   32 bytes → 96 bytes (768 bits)
     └─ Frames 1-24: Voice matrix (rate 2/3)
@@ -72,7 +72,7 @@ Opus Encoder (gr-opus)
     ↓
 Stream to PDU
     ↓
-Superframe Assembler (sleipnir)
+Superframe Assembler (bifrost)
     ├─ Message Port: "ctrl" (control messages)
     └─ Message Port: "out" (frame payloads)
     ↓
@@ -82,7 +82,7 @@ PDU Splitter (conditional routing)
     ↓
 PDU Merger
     ↓
-Frame-Aware LDPC Encoder (sleipnir)
+Frame-Aware LDPC Encoder (bifrost)
     ├─ Auth matrix: ldpc_auth_768_256.alist
     └─ Voice matrix: ldpc_voice_576_384.alist
     ↓
@@ -108,7 +108,7 @@ RF Input (complex64, RF sample rate)
     ↓
 [PDU: Soft bits]
     ↓
-[sleipnir] Frame-Aware LDPC Decoder
+[bifrost] Frame-Aware LDPC Decoder
     ├─ Frame 0: Auth matrix (rate 1/3)
     │   96 bytes (768 bits) → 32 bytes
     └─ Frames 1-24: Voice matrix (rate 2/3)
@@ -116,7 +116,7 @@ RF Input (complex64, RF sample rate)
     ↓
 [PDU: Decoded frame payloads]
     ↓
-[sleipnir] Superframe Parser
+[bifrost] Superframe Parser
     ├─ Extracts frames
     ├─ Identifies Frame 0 vs voice frames
     └─ Routes to appropriate crypto blocks
@@ -164,13 +164,13 @@ Symbol Demapper (gr-digital)
     ↓
 Stream to PDU
     ↓
-Frame-Aware LDPC Decoder (sleipnir)
+Frame-Aware LDPC Decoder (bifrost)
     ├─ Auth matrix: ldpc_auth_768_256.alist
     └─ Voice matrix: ldpc_voice_576_384.alist
     ↓
 PDU: Decoded frames
     ↓
-Superframe Parser (sleipnir)
+Superframe Parser (bifrost)
     ├─ Message Port: "in" (decoded frames)
     ├─ Message Port: "out" (Opus frames)
     ├─ Message Port: "status" (status messages)

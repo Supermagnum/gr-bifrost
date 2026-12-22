@@ -1,10 +1,10 @@
 # Crypto Integration Guide
 
-This document describes how gr-linux-crypto and gr-nacl blocks are integrated into the gr-sleipnir TX/RX signal flow.
+This document describes how gr-linux-crypto and gr-nacl blocks are integrated into the gr-bifrost TX/RX signal flow.
 
 ## Overview
 
-gr-sleipnir uses cryptographic blocks from:
+gr-bifrost uses cryptographic blocks from:
 - **gr-linux-crypto**: ECDSA signing and verification (BrainpoolP256r1)
 - **gr-nacl**: ChaCha20-Poly1305 encryption and MAC
 
@@ -166,7 +166,7 @@ decrypt_block = make_chacha20poly1305_decrypt_block(
 
 ### TX Hierarchical Block
 
-The `sleipnir_tx_hier` block integrates crypto blocks as follows:
+The `bifrost_tx_hier` block integrates crypto blocks as follows:
 
 1. **Superframe Assembler** receives Opus frames
 2. **ECDSA Sign Block** signs superframe data (if signing enabled)
@@ -188,7 +188,7 @@ The `sleipnir_tx_hier` block integrates crypto blocks as follows:
 
 ### RX Hierarchical Block
 
-The `sleipnir_rx_hier` block integrates crypto blocks as follows:
+The `bifrost_rx_hier` block integrates crypto blocks as follows:
 
 1. **Demodulator** receives RF input
 2. **LDPC Decoder** decodes frames
@@ -244,8 +244,8 @@ Keys can be loaded from multiple sources:
 Format: ECDSA private key, BrainpoolP256r1 curve
 
 **Dynamic loading**:
-- Connect `kernel_keyring_source.message_out` → `sleipnir_tx_hier.key_source`
-- Or connect `nitrokey_interface.message_out` → `sleipnir_tx_hier.key_source`
+- Connect `kernel_keyring_source.message_out` → `bifrost_tx_hier.key_source`
+- Or connect `nitrokey_interface.message_out` → `bifrost_tx_hier.key_source`
 - Keys are provided as PMT dict with `private_key` field (u8vector of PEM/DER bytes)
 
 ### Public Keys
@@ -260,7 +260,7 @@ Format: ECDSA private key, BrainpoolP256r1 curve
 Each file contains the public key for the corresponding callsign.
 
 **Dynamic loading**:
-- Connect `kernel_keyring_source.message_out` → `sleipnir_rx_hier.key_source`
+- Connect `kernel_keyring_source.message_out` → `bifrost_rx_hier.key_source`
 - Keys are provided as PMT dict with `public_key` field (u8vector of PEM/DER bytes)
 - Optional `key_id` field for key identification
 
@@ -312,7 +312,7 @@ openssl ec -in private_key.pem -pubout -out public_key.pem
 
 2. Run TX with signing enabled:
 ```python
-tx_block = make_sleipnir_tx_hier(
+tx_block = make_bifrost_tx_hier(
     callsign="TEST",
     enable_signing=True,
     private_key_path="private_key.pem"
@@ -321,7 +321,7 @@ tx_block = make_sleipnir_tx_hier(
 
 3. Run RX with verification enabled:
 ```python
-rx_block = make_sleipnir_rx_hier(
+rx_block = make_bifrost_rx_hier(
     local_callsign="TEST",
     require_signatures=True,
     public_key_store_path="./public_keys/"

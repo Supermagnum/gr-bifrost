@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-The `sleipnir_superframe_parser` is not receiving PDUs from the `frame_aware_ldpc_decoder_router` through the `hier_block2` message port connection in GNU Radio 3.10.
+The `bifrost_superframe_parser` is not receiving PDUs from the `frame_aware_ldpc_decoder_router` through the `hier_block2` message port connection in GNU Radio 3.10.
 
 ## Current Implementation
 
@@ -11,7 +11,7 @@ The `sleipnir_superframe_parser` is not receiving PDUs from the `frame_aware_ldp
 decoder_router['pdus'] → message_forwarder['in'] → message_forwarder['out'] → parser['in']
 ```
 
-All blocks are inside `sleipnir_rx_hier` (a `hier_block2`).
+All blocks are inside `bifrost_rx_hier` (a `hier_block2`).
 
 ### Message Flow
 1. **Decoder Router**: Queues PDUs in `work()` and publishes from a separate thread via `message_port_pub()`
@@ -48,7 +48,7 @@ Messages might be published before connections are fully established, but the th
 Expose the parser's input port through the `hier_block2` and connect externally:
 
 ```python
-# In sleipnir_rx_hier.__init__():
+# In bifrost_rx_hier.__init__():
 # Expose parser input port
 self.message_port_register_hier_in("parser_in")
 
@@ -95,7 +95,7 @@ GNU Radio 4.0 may have improved message port forwarding mechanisms.
 ## Implementation Status
 
 ### Solution 1: Expose Parser Input Through `hier_block2` (IMPLEMENTED)
-**Status**: Implemented in `sleipnir_rx_hier.py`
+**Status**: Implemented in `bifrost_rx_hier.py`
 
 The parser input port is now exposed through the `hier_block2` and messages are routed through the exposed port:
 

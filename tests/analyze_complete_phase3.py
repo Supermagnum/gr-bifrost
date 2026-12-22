@@ -476,7 +476,7 @@ def generate_performance_report(analysis_4fsk: Dict, analysis_8fsk: Dict, compar
     logger.info("=" * 60)
     
     report_lines = []
-    report_lines.append("# gr-sleipnir Performance Report - Complete Analysis")
+    report_lines.append("# gr-bifrost Performance Report - Complete Analysis")
     report_lines.append(f"\nGenerated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
     report_lines.append("## Executive Summary\n")
     

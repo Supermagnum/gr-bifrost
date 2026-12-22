@@ -1,35 +1,35 @@
-# gr-sleipnir Python module
+# gr-bifrost Python module
 
 # Export hierarchical blocks for GRC
 try:
-    from .sleipnir_tx_hier import sleipnir_tx_hier, make_sleipnir_tx_hier
+    from .bifrost_tx_hier import bifrost_tx_hier, make_bifrost_tx_hier
 except ImportError:
     # Fallback for direct import
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).parent.parent))
-    from python.sleipnir_tx_hier import sleipnir_tx_hier, make_sleipnir_tx_hier
+    from python.bifrost_tx_hier import bifrost_tx_hier, make_bifrost_tx_hier
 
 try:
-    from .sleipnir_rx_hier import sleipnir_rx_hier, make_sleipnir_rx_hier
+    from .bifrost_rx_hier import bifrost_rx_hier, make_bifrost_rx_hier
 except ImportError:
-    from python.sleipnir_rx_hier import sleipnir_rx_hier, make_sleipnir_rx_hier
+    from python.bifrost_rx_hier import bifrost_rx_hier, make_bifrost_rx_hier
 
 # Export main blocks
 try:
-    from .sleipnir_tx_block import sleipnir_tx_block, make_sleipnir_tx_block
-    from .sleipnir_rx_block import sleipnir_rx_block, make_sleipnir_rx_block
+    from .bifrost_tx_block import bifrost_tx_block, make_bifrost_tx_block
+    from .bifrost_rx_block import bifrost_rx_block, make_bifrost_rx_block
 except ImportError:
-    from python.sleipnir_tx_block import sleipnir_tx_block, make_sleipnir_tx_block
-    from python.sleipnir_rx_block import sleipnir_rx_block, make_sleipnir_rx_block
+    from python.bifrost_tx_block import bifrost_tx_block, make_bifrost_tx_block
+    from python.bifrost_rx_block import bifrost_rx_block, make_bifrost_rx_block
 
 # Export PDU blocks
 try:
-    from .sleipnir_superframe_assembler import sleipnir_superframe_assembler, make_sleipnir_superframe_assembler
-    from .sleipnir_superframe_parser import sleipnir_superframe_parser, make_sleipnir_superframe_parser
+    from .bifrost_superframe_assembler import bifrost_superframe_assembler, make_bifrost_superframe_assembler
+    from .bifrost_superframe_parser import bifrost_superframe_parser, make_bifrost_superframe_parser
 except ImportError:
-    from python.sleipnir_superframe_assembler import sleipnir_superframe_assembler, make_sleipnir_superframe_assembler
-    from python.sleipnir_superframe_parser import sleipnir_superframe_parser, make_sleipnir_superframe_parser
+    from python.bifrost_superframe_assembler import bifrost_superframe_assembler, make_bifrost_superframe_assembler
+    from python.bifrost_superframe_parser import bifrost_superframe_parser, make_bifrost_superframe_parser
 
 # Export LDPC encoder/decoder blocks
 try:
@@ -74,20 +74,20 @@ except ImportError:
 
 __all__ = [
     # Hierarchical blocks
-    'sleipnir_tx_hier',
-    'make_sleipnir_tx_hier',
-    'sleipnir_rx_hier',
-    'make_sleipnir_rx_hier',
+    'bifrost_tx_hier',
+    'make_bifrost_tx_hier',
+    'bifrost_rx_hier',
+    'make_bifrost_rx_hier',
     # Main blocks
-    'sleipnir_tx_block',
-    'make_sleipnir_tx_block',
-    'sleipnir_rx_block',
-    'make_sleipnir_rx_block',
+    'bifrost_tx_block',
+    'make_bifrost_tx_block',
+    'bifrost_rx_block',
+    'make_bifrost_rx_block',
     # PDU blocks
-    'sleipnir_superframe_assembler',
-    'make_sleipnir_superframe_assembler',
-    'sleipnir_superframe_parser',
-    'make_sleipnir_superframe_parser',
+    'bifrost_superframe_assembler',
+    'make_bifrost_superframe_assembler',
+    'bifrost_superframe_parser',
+    'make_bifrost_superframe_parser',
     # LDPC encoder/decoder blocks
     'frame_aware_ldpc_encoder',
     'make_frame_aware_ldpc_encoder',

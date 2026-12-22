@@ -91,11 +91,11 @@ class hexdump_sink(gr.hier_block2):
 ### Current Parser Implementation
 
 ```python
-class sleipnir_superframe_parser(gr.sync_block):  # Bad practice: Using sync_block
+class bifrost_superframe_parser(gr.sync_block):  # Bad practice: Using sync_block
     def __init__(self, ...):
         gr.sync_block.__init__(
             self,
-            name="sleipnir_superframe_parser",
+            name="bifrost_superframe_parser",
             in_sig=[np.byte],   # Bad practice: Dummy input
             out_sig=[np.byte])  # Bad practice: Dummy output
         
@@ -113,11 +113,11 @@ class sleipnir_superframe_parser(gr.sync_block):  # Bad practice: Using sync_blo
 ### Recommended Fix Based on gr-satellites Pattern
 
 ```python
-class sleipnir_superframe_parser(gr.basic_block):  # Use basic_block
+class bifrost_superframe_parser(gr.basic_block):  # Use basic_block
     def __init__(self, ...):
         gr.basic_block.__init__(
             self,
-            name="sleipnir_superframe_parser",
+            name="bifrost_superframe_parser",
             in_sig=[],   # Empty list - no stream input
             out_sig=[])  # Empty list - no stream output
         
@@ -153,7 +153,7 @@ According to GNU Radio's architecture:
 
 ## Next Steps
 
-1. Change `sleipnir_superframe_parser` from `gr.sync_block` to `gr.basic_block`
+1. Change `bifrost_superframe_parser` from `gr.sync_block` to `gr.basic_block`
 2. Change `in_sig=[np.byte]` to `in_sig=[]` (empty list)
 3. Change `out_sig=[np.byte]` to `out_sig=[]` (empty list)
 4. Remove `work()` function (not needed for `basic_block`)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Comprehensive test suite for APRS and text messaging in gr-sleipnir.
+Comprehensive test suite for APRS and text messaging in gr-bifrost.
 
 Tests all scenarios:
 - Voice + APRS simultaneous transmission
@@ -35,12 +35,12 @@ except ImportError as e:
     sys.exit(1)
 
 try:
-    from sleipnir_superframe_assembler import make_sleipnir_superframe_assembler
-    from sleipnir_superframe_parser import make_sleipnir_superframe_parser
+    from bifrost_superframe_assembler import make_bifrost_superframe_assembler
+    from bifrost_superframe_parser import make_bifrost_superframe_parser
     from frame_aware_ldpc import make_frame_aware_ldpc_encoder, make_frame_aware_ldpc_decoder
     from voice_frame_builder import VoiceFrameBuilder
 except ImportError as e:
-    print(f"ERROR: gr-sleipnir modules not available: {e}")
+    print(f"ERROR: gr-bifrost modules not available: {e}")
     sys.exit(1)
 
 
@@ -99,14 +99,14 @@ def test_voice_aprs_simultaneous(results: TestResults):
     
     try:
         # Create assembler
-        assembler = make_sleipnir_superframe_assembler(
+        assembler = make_bifrost_superframe_assembler(
             callsign="TEST",
             enable_signing=False,
             enable_encryption=False
         )
         
         # Create parser
-        parser = make_sleipnir_superframe_parser(
+        parser = make_bifrost_superframe_parser(
             local_callsign="TEST",
             require_signatures=False
         )
@@ -173,19 +173,19 @@ def test_voice_text_simultaneous(results: TestResults):
     print("=" * 60)
     
     try:
-        assembler = make_sleipnir_superframe_assembler(
+        assembler = make_bifrost_superframe_assembler(
             callsign="TEST",
             enable_signing=False,
             enable_encryption=False
         )
         
-        parser = make_sleipnir_superframe_parser(
+        parser = make_bifrost_superframe_parser(
             local_callsign="TEST",
             require_signatures=False
         )
         
         opus_frames = [b'\x02' * 40] * 24
-        text_message = create_text_message("Hello from gr-sleipnir!")
+        text_message = create_text_message("Hello from gr-bifrost!")
         
         # Send text message
         text_pmt = pmt.init_u8vector(len(text_message), list(text_message))
@@ -224,13 +224,13 @@ def test_aprs_only_mode(results: TestResults):
     print("=" * 60)
     
     try:
-        assembler = make_sleipnir_superframe_assembler(
+        assembler = make_bifrost_superframe_assembler(
             callsign="TEST",
             enable_signing=False,
             enable_encryption=False
         )
         
-        parser = make_sleipnir_superframe_parser(
+        parser = make_bifrost_superframe_parser(
             local_callsign="TEST",
             require_signatures=False
         )
@@ -285,13 +285,13 @@ def test_text_only_mode(results: TestResults):
     print("=" * 60)
     
     try:
-        assembler = make_sleipnir_superframe_assembler(
+        assembler = make_bifrost_superframe_assembler(
             callsign="TEST",
             enable_signing=False,
             enable_encryption=False
         )
         
-        parser = make_sleipnir_superframe_parser(
+        parser = make_bifrost_superframe_parser(
             local_callsign="TEST",
             require_signatures=False
         )
@@ -345,13 +345,13 @@ def test_mixed_mode_stress(results: TestResults):
     print("=" * 60)
     
     try:
-        assembler = make_sleipnir_superframe_assembler(
+        assembler = make_bifrost_superframe_assembler(
             callsign="TEST",
             enable_signing=False,
             enable_encryption=False
         )
         
-        parser = make_sleipnir_superframe_parser(
+        parser = make_bifrost_superframe_parser(
             local_callsign="TEST",
             require_signatures=False
         )
@@ -420,13 +420,13 @@ def test_data_leakage_validation(results: TestResults):
     print("=" * 60)
     
     try:
-        assembler = make_sleipnir_superframe_assembler(
+        assembler = make_bifrost_superframe_assembler(
             callsign="TEST",
             enable_signing=False,
             enable_encryption=False
         )
         
-        parser = make_sleipnir_superframe_parser(
+        parser = make_bifrost_superframe_parser(
             local_callsign="TEST",
             require_signatures=False
         )

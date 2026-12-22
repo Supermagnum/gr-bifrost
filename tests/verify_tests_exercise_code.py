@@ -69,7 +69,7 @@ def analyze_test_file(test_file_path):
                 'ldpc_encode', 'ldpc_decode',
                 'encrypt_chacha20', 'decrypt_chacha20',
                 'generate_ecdsa_signature', 'verify_ecdsa_signature',
-                'make_sleipnir', 'frame_aware_ldpc',
+                'make_bifrost', 'frame_aware_ldpc',
             ]
             for pattern in real_function_patterns:
                 if pattern in source:
