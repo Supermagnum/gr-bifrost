@@ -29,6 +29,9 @@ Quality metrics:
   - audio_snr_vs_ref_db: decoded-audio SNR versus the reference WAV.
   - channel_es_n0_db: measured Es/N0 on the received QPSK symbols from the
     actual noiseless faded symbols versus the added noise.
+  - Requested snr_db is nominal Es/N0. Each QPSK symbol carries 2 coded bits,
+    so coded-bit Eb/N0 is Es/N0 - 10*log10(2). The channel clock is 7500
+    symbols/s, derived from 25 LDPC-coded 72-byte frames over 0.96 s.
 
 Default reference:
     tests/itu_speech_ref.wav -- LJ Speech LJ001-0001, resampled to 48 kHz mono.
@@ -95,10 +98,25 @@ OPUS_FRAME_SAMPLES = 1920
 OPUS_STORED_BYTES = 39
 OPUS_BYTES_PER_FRAME = 40
 VOICE_FRAME_SIZE = 48
+LDPC_CODED_VOICE_BYTES = 72
+QPSK_BITS_PER_SYMBOL = 2
+VOICE_FRAME_DURATION_S = 0.040
+FRAMES_PER_UNSIGNED_SUPERFRAME = 25
+SUPERFRAME_AUDIO_S = VOICE_FRAMES_PER_SF * VOICE_FRAME_DURATION_S
+# Unsigned coded superframe: 25 frames * 72 coded bytes * 8 bits / 2 bits per QPSK symbol
+# over the 24 * 40 ms of audio those frames carry.
+CHANNEL_SYMBOL_RATE_HZ = (
+    FRAMES_PER_UNSIGNED_SUPERFRAME
+    * LDPC_CODED_VOICE_BYTES
+    * 8
+    / QPSK_BITS_PER_SYMBOL
+    / SUPERFRAME_AUDIO_S
+)
+VHF_CARRIER_HZ = 150.0e6
+SPEED_OF_LIGHT_M_S = 299792458.0
 DEFAULT_FREQ_OFFSETS_HZ = (0, 100, -100, 500, -500, 1000, -1000)
 N_SEEDS = 3
 SEED_STRIDE = 10007
-CHANNEL_SYMBOL_RATE_HZ = 48000.0
 HERE = Path(__file__).resolve().parent
 DEFAULT_REF = HERE / "itu_speech_ref.wav"
 
@@ -228,19 +246,25 @@ class ChannelScenario:
     description: str
 
 
+def doppler_hz(speed_kmh: float, carrier_hz: float = VHF_CARRIER_HZ) -> float:
+    """Maximum Doppler shift fd = v * fc / c. Speed is converted from km/h to m/s."""
+    speed_m_s = speed_kmh / 3.6
+    return speed_m_s * carrier_hz / SPEED_OF_LIGHT_M_S
+
+
 SCENARIOS = [
-    ChannelScenario("urban_stationary", "rayleigh", 1.0, VEHICULAR_A_TAPS, 0.0,
-                    "Handheld urban stationary -- body shadowing, NLOS dominant"),
-    ChannelScenario("walking_city", "rayleigh", 2.0, PEDESTRIAN_A_TAPS, 0.0,
-                    "Handheld walking city -- ~5 km/h, random orientation"),
-    ChannelScenario("vehicle_50kmh", "rayleigh", 7.0, VEHICULAR_A_TAPS, 0.0,
+    ChannelScenario("urban_stationary", "rayleigh", doppler_hz(1.0), VEHICULAR_A_TAPS, 0.0,
+                    "Handheld urban stationary -- 1 km/h residual motion, NLOS dominant"),
+    ChannelScenario("walking_city", "rayleigh", doppler_hz(5.0), PEDESTRIAN_A_TAPS, 0.0,
+                    "Handheld walking city -- 5 km/h, random orientation"),
+    ChannelScenario("vehicle_50kmh", "rayleigh", doppler_hz(50.0), VEHICULAR_A_TAPS, 0.0,
                     "Handheld in vehicle 50 km/h -- window glass ~3 dB attenuation"),
-    ChannelScenario("vehicle_120kmh", "rayleigh", 16.0, VEHICULAR_A_TAPS, 0.0,
+    ChannelScenario("vehicle_120kmh", "rayleigh", doppler_hz(120.0), VEHICULAR_A_TAPS, 0.0,
                     "Handheld in vehicle 120 km/h -- rapid multipath evolution"),
-    ChannelScenario("rural_open", "rician", 1.0, RURAL_LOS_TAPS, 4.0,
-                    "Handheld rural open -- partial LOS, low antenna height"),
-    ChannelScenario("to_repeater", "rician", 2.0, RURAL_LOS_TAPS, 6.0,
-                    "Handheld to elevated repeater -- partial LOS, repeater high"),
+    ChannelScenario("rural_open", "rician", doppler_hz(3.0), RURAL_LOS_TAPS, 4.0,
+                    "Handheld rural open -- 3 km/h, partial LOS, low antenna height"),
+    ChannelScenario("to_repeater", "rician", doppler_hz(5.0), RURAL_LOS_TAPS, 6.0,
+                    "Handheld to elevated repeater -- 5 km/h, partial LOS, repeater high"),
 ]
 
 
@@ -305,9 +329,11 @@ def apply_itu_symbol_channel(
         delayed = symbols if delay_samp < 0.5 else _fractional_delay(symbols, delay_samp)
         output += amp * fade * delayed
 
-    faded_power = float(np.mean(np.abs(output) ** 2))
-    if faded_power > 0:
-        output /= math.sqrt(faded_power)
+    # Do not rescale each superframe back to unit power. That normalisation
+    # hides deep fades by restoring the faded amplitude before noise is added.
+    # Transmit symbols already have unit energy, and the tap powers sum to 1,
+    # so the nominal Es is 1. Noise is set from the requested Es/N0 against
+    # that nominal energy. Instantaneous fades change the received Es/N0.
 
     if freq_offset_hz:
         t = np.arange(n) / sr
@@ -325,10 +351,10 @@ def apply_itu_symbol_channel(
 def measure_channel_es_n0_db(noisy: np.ndarray, noiseless: np.ndarray) -> Tuple[float, float, float]:
     """Measured Es/N0 from received symbols: mean |noiseless|^2 / mean |noise|^2.
 
-    The noiseless stream is the actual faded, power-normalised, CFO-rotated
-    channel output before AWGN. The noise is the difference between the
-    received symbols and that noiseless stream. This is not a copy of the
-    requested SNR.
+    The noiseless stream is the faded, CFO-rotated channel output before AWGN.
+    The noise is the difference between the received symbols and that noiseless
+    stream. Requested SNR is nominal Es/N0 against unit transmit symbol energy.
+    Measured Es/N0 follows the fade and is not a copy of the requested SNR.
     """
     n = min(len(noisy), len(noiseless))
     if n <= 0:
@@ -504,7 +530,7 @@ def resample_to_48k(samples: np.ndarray, sr: int) -> Tuple[np.ndarray, int]:
 # ---------------------------------------------------------------------------
 
 class BifrostChainStub:
-    def process(self, audio, sr, digital_ebno_db=0.0, rng=None, freq_offset_hz=0.0):
+    def process(self, audio, sr, es_n0_db=0.0, rng=None, freq_offset_hz=0.0):
         decoded = audio.astype(np.float32) * np.float32(0.5)
         stats = {
             "frame_error_rate": 1.0,
@@ -540,7 +566,7 @@ class BifrostChain:
         self,
         audio: np.ndarray,
         sr: int,
-        digital_ebno_db: float,
+        es_n0_db: float,
         rng: np.random.Generator,
         scenario: Optional[ChannelScenario] = None,
         freq_offset_hz: float = 0.0,
@@ -598,7 +624,7 @@ class BifrostChain:
             tx_air = encode_superframe(assembled) if self.enable_ldpc else assembled
             symbols = bytes_to_qpsk(tx_air)
             rx, noiseless = apply_itu_symbol_channel(
-                symbols, CHANNEL_SYMBOL_RATE_HZ, scenario, float(digital_ebno_db),
+                symbols, CHANNEL_SYMBOL_RATE_HZ, scenario, float(es_n0_db),
                 freq_offset_hz=freq_offset_hz, seed=seed + blk,
             )
             sig_e, noise_e, _n_sym = measure_channel_es_n0_db(rx, noiseless)
