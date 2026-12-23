@@ -85,6 +85,8 @@ This code has not been reviewed by professional coders, it is a large task. If t
 
 A Experimental GNU Radio-based digital voice mode designed for amateur radio narrowband FM (NFM) channel spacing, utilizing modern audio codecs for superior voice quality compared to traditional codec2 implementations.
 
+For pure data transfers, use [gr-packet-protocols](https://github.com/Supermagnum/gr-packet-protocols).
+
 ## Disclaimer and Liability
 
 **Software Provided "As Is"**: This software is provided "as is," without any guarantees, warranties, or representations regarding its performance, reliability, functionality, or fitness for any particular purpose. The software may contain errors, bugs, or limitations that could affect its operation.
@@ -225,13 +227,21 @@ dBm is signal strength compared with 1 milliwatt. A milliwatt is one thousandth 
 
 Hertz, written Hz, means cycles per second. Thousands of cycles per second are written kHz. In this section, 12.5 kHz is the width of a radio channel. Sensitivity here means how weak a received signal can be and still copy.
 
+A symbol is one step of the radio signal that carries bits. QPSK is quadrature phase-shift keying. In plain words, each symbol uses one of four signal positions, and those four positions stand for the four possible pairs of bits: 00, 01, 10, and 11. So each symbol carries 2 bits. Bifrost sends 7500 symbols per second. Two bits times 7500 is the 15000 bit/s on-air rate stated below.
+
+Gray means the four positions are labeled so that neighboring positions differ by only one bit. A small error is then more likely to flip one bit than two.
+
+Coherent means the receiver locks to the transmitter's carrier and reads which of the four positions each symbol actually is. A carrier here is the radio signal that carries the data. Phase is where that carrier's wave is in its cycle. Bifrost uses coherent Gray QPSK.
+
+LDPC is low-density parity-check error correction. Extra bits are added so the receiver can repair some damaged bits. Rate 2/3 means that for every 2 information bits, the coded stream carries 3 bits, so 1 of those 3 bits is extra repair data. Voice frames use that rate: 48 information bytes become 72 coded bytes. Soft decisions mean the receiver says how sure it is about each bit, not only 0 or 1.
+
 ### Sound, bits, and range
 
 Better sound needs more bits per second. The same transmit power is then spread over more bits, so each one is weaker. Halving the total bit rate gains about 3 dB of sensitivity. A more negative dBm number means the radio can still copy a weaker signal, so -129 dBm is about 3 dB more sensitive than -126 dBm.
 
 The total rate is what counts. Sync is a marker that helps the receiver find the start of the data. A signature is an optional check that the transmission came from a given station. A codec is the method that turns speech into bits and turns those bits back into speech. Sync, signatures, error correction, and other overhead use bits too, so a smaller voice codec alone gains less than the table below suggests.
 
-Bifrost now uses Opus at 7800 bit/s for the voice itself. Opus is the speech codec used in Bifrost. That rate is near the 10 kbit/s row. On the air the total rate is 15000 bit/s, because error correction, sync, and framing ride along with the voice. Framing is the packing of bits into chunks the receiver can check. The range rule applies to that 15000 bit/s total, not to the voice codec alone.
+Bifrost now uses Opus at 7800 bit/s for the voice itself. Opus is the speech codec used in Bifrost. That rate is near the 10 kbit/s row. On the air the total rate is 15000 bit/s, because error correction, sync, and framing ride along with the voice. Framing is the packing of bits into chunks the receiver can check. Those 15000 bits travel as coherent Gray QPSK: 7500 symbols per second, 2 bits on each symbol. The error correction is LDPC. The range rule applies to that 15000 bit/s total, not to the voice codec alone.
 
 The codec sets how good the speech sounds. The total rate sets how far the signal can reach.
 
@@ -258,7 +268,7 @@ The comparison table does not give a 5 percent lost-frame level for P25 or DMR, 
 Advantages of Bifrost, in plain terms:
 
 - Opus speech sounds more natural and clear than the tightly squeezed speech in P25 Phase 1 and DMR.
-- Error correction can repair some damaged bits before the voice is played.
+- LDPC error correction can repair some damaged bits before the voice is played.
 
 Disadvantages of Bifrost, in plain terms:
 
@@ -869,6 +879,7 @@ For experiments or research on frequencies where encryption is legally permitted
 - [Codec2](https://www.rowetel.com/?page_id=452)
 - [gr-opus](https://github.com/Supermagnum/gr-opus) - Opus codec GNU Radio module
 - [gr-linux-crypto](https://github.com/Supermagnum/gr-linux-crypto) - BrainpoolP256r1 and Linux crypto integration
+- [gr-packet-protocols](https://github.com/Supermagnum/gr-packet-protocols) - Packet protocols for pure data transfers
 - [Project 25 (Wikipedia)](https://en.wikipedia.org/wiki/Project_25) - P25 Phase 1 rates cited in the comparison table
 - [ETSI TS 102 361-1](https://www.etsi.org/deliver/etsi_ts/102300_102399/10236101/02.05.01_60/ts_10236101v020501p.pdf) - DMR air interface
 - [Digital mobile radio (Wikipedia)](https://en.wikipedia.org/wiki/Digital_mobile_radio) - DMR codec and channel notes
