@@ -10,6 +10,7 @@
 - [Why Opus Over Codec2?](#why-opus-over-codec2)
 - [System Architecture](#system-architecture)
 - [Technical Specifications](#technical-specifications)
+- [Bifrost for dummies](#bifrost-for-dummies)
 - [Performance](#performance)
 - [P25 Phase 1 and DMR comparison](#p25-phase-1-and-dmr-comparison)
 - [Historical modulation notes](#historical-modulation-notes)
@@ -211,6 +212,62 @@ The gr-opus module is a separate GNU Radio Out-of-Tree (OOT) module available at
 - **Channel Spacing**: Compatible with standard NFM spacing (typically 12.5 kHz or 25 kHz)
 - **PTT Control**: GR4 `BifrostTxHier` message port `ptt_in`. Parameter `ptt_enable` defaults false. Key-down sends sync and the first frame. Key-up finishes the current superframe, sends auth if signing is on, otherwise a sync end marker, then stops. There is no separate EOT frame.
 - **Audio devices**: WAV files always. ALSA `default` or `hw:X,Y` when CMake finds ALSA.
+
+## Bifrost for dummies
+
+This section explains [Performance](#performance) and [P25 Phase 1 and DMR comparison](#p25-phase-1-and-dmr-comparison) without the technical tables. The later sections keep the measurements, citations, and conversion notes.
+
+Bits per second, written bit/s, count how many ones and zeros of data travel each second. Thousands of bits per second are written kbit/s, so 10 kbit/s is about 10 000 bit/s.
+
+A decibel, written dB, is a ratio: a way to say how many times stronger or weaker something is. About 3 dB means roughly twice the power. About 10 dB means about ten times the power. A gain of 3 dB means the signal can be about half as strong and still work, or the same radio reaches farther for the same power, as a rule of thumb.
+
+dBm is signal strength compared with 1 milliwatt. A milliwatt is one thousandth of a watt, a very small amount of radio power. 0 dBm is 1 milliwatt. More negative means weaker. -120 dBm is a very weak radio signal, far below 1 milliwatt. -129 dBm is weaker than -126 dBm. A difference of 3 dB is the same size whether the numbers are written as dB or dBm.
+
+Hertz, written Hz, means cycles per second. Thousands of cycles per second are written kHz. In this section, 12.5 kHz is the width of a radio channel. Sensitivity here means how weak a received signal can be and still copy.
+
+### Sound, bits, and range
+
+Better sound needs more bits per second. The same transmit power is then spread over more bits, so each one is weaker. Halving the total bit rate gains about 3 dB of sensitivity. A more negative dBm number means the radio can still copy a weaker signal, so -129 dBm is about 3 dB more sensitive than -126 dBm.
+
+The total rate is what counts. Sync is a marker that helps the receiver find the start of the data. A signature is an optional check that the transmission came from a given station. A codec is the method that turns speech into bits and turns those bits back into speech. Sync, signatures, error correction, and other overhead use bits too, so a smaller voice codec alone gains less than the table below suggests.
+
+Bifrost now uses Opus at 7800 bit/s for the voice itself. Opus is the speech codec used in Bifrost. That rate is near the 10 kbit/s row. On the air the total rate is 15000 bit/s, because error correction, sync, and framing ride along with the voice. Framing is the packing of bits into chunks the receiver can check. The range rule applies to that 15000 bit/s total, not to the voice codec alone.
+
+The codec sets how good the speech sounds. The total rate sets how far the signal can reach.
+
+Digital voice is different from FM. FM is ordinary analog frequency modulation radio. On FM, noise creeps in gradually. Digital voice keeps nearly full quality until close to the limit, then breaks up quickly.
+
+The table is a rough illustration of that trade. The dBm column is a teaching sketch. Those three levels are not measured Bifrost results, and they do not match the calculated Bifrost level below. Codec 2 is an older, very low-rate speech codec. Codec 2 and a 5 kbit/s mode were not measured in the current simulation runs.
+
+| Total data rate | Sound | Sensitivity |
+|-----------------|-------|-------------|
+| ~10 kbit/s (near Bifrost Opus now) | Natural, clear voice | about -126 dBm in this sketch |
+| ~5 kbit/s (would need a lower-rate codec than Opus) | Between the two | about -129 dBm in this sketch |
+| ~1.6 kbit/s (Codec 2) | Understandable but robotic | about -134 dBm in this sketch |
+
+The calculated Bifrost figure is separate from that sketch. On a quiet rural channel in the simulation, Bifrost kept lost voice chunks under 5 percent once the signal was strong enough. A noise figure is the extra noise a receiver adds. Converting that point with a 5 dB noise figure, the assumption used in the calculation, gives about -120.25 dBm. That is a calculation from the simulation. It is not a measured radio sensitivity.
+
+Moving changes the result. At 50 km/h, which is 50 kilometres per hour, the simulation still lost about one voice chunk in four at the highest tested level. The 5 percent target was not reached there.
+
+### Compared with P25 Phase 1 and DMR
+
+P25 Phase 1 and DMR are the usual digital voice radio standards. P25 is Project 25. DMR is Digital Mobile Radio. They run on a 12.5 kHz channel. Each sends 9600 bits per second. P25 Phase 1 uses one voice conversation. DMR splits the same 9600 bits into two conversations. Both squeeze speech into a much smaller voice rate than Opus: about 4400 bit/s for P25 Phase 1, and about 3600 bit/s for one DMR conversation.
+
+The comparison table does not give a 5 percent lost-frame level for P25 or DMR, because the public sources used here do not publish that figure. A lost-frame level is how often a whole voice chunk fails to come through. This README does not invent one. Those radios do have published tests for how weak a signal can be and still copy, measured as bit errors on real radio equipment. A bit error is a received 1 or 0 that is wrong. This README does not copy those radio numbers either.
+
+Advantages of Bifrost, in plain terms:
+
+- Opus speech sounds more natural and clear than the tightly squeezed speech in P25 Phase 1 and DMR.
+- Error correction can repair some damaged bits before the voice is played.
+
+Disadvantages of Bifrost, in plain terms:
+
+- The total on-air rate is 15000 bit/s. That is more than P25 Phase 1 at 9600 bit/s, and more than one DMR conversation inside a 9600 bit/s carrier. A carrier here is the radio signal that carries the data. More bits per second means each bit is weaker at the same transmit power.
+- DMR can carry two conversations in one 12.5 kHz channel. Bifrost uses the channel for one conversation.
+- In the current 50 km/h simulation, Bifrost did not get down to 5 percent lost voice chunks.
+- P25 Phase 1 and DMR are finished, widely used radio standards. People with those radios can talk to each other. Bifrost is experimental. The published figures come from a channel simulation, not from a test on the air.
+
+Read the next two sections for the measurement tables and the dBm conversion.
 
 ## Performance
 
